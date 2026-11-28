@@ -1303,13 +1303,25 @@ function uploadB2Part(
     }
   });
 }
+
+
 async function uploadLargeVideoToB2(file, title, caption) {
   let fileId = null;
   let uploadCompleted = false;
 
   try {
-    setUploadStatus("B2 Upload စတင်နေပါတယ်...");
+    if (!file) {
+      throw Error("Video File မရှိပါ။");
+    }
 
+    if (file.size <= 0) {
+      throw Error("Video File အလွတ်ဖြစ်နေပါတယ်။");
+    }
+
+    setUploadStatus("B2 Upload စတင်နေပါတယ်...");
+    $("fileProgressBar").style.width = "0%";
+
+    // 1. Initialize B2 multipart upload
     const init = await workerPost("/upload/init", {
       fileName: file.name,
       fileSize: file.size,
@@ -1336,6 +1348,7 @@ async function uploadLargeVideoToB2(file, title, caption) {
       throw Error("Upload အပိုင်းအရေအတွက် မကိုက်ညီပါ။");
     }
 
+    // 2. Upload video parts
     const hashes = [];
     let uploaded = 0;
 
@@ -1351,6 +1364,7 @@ async function uploadLargeVideoToB2(file, title, caption) {
 
       const sha1 = await sha1Hex(chunk);
 
+      // Get B2 upload URL for this part
       const info = await workerPost("/upload/part-url", {
         fileId: fileId,
         partNumber: partNumber
@@ -1360,6 +1374,7 @@ async function uploadLargeVideoToB2(file, title, caption) {
         throw Error("B2 Upload URL မရပါ။");
       }
 
+      // Upload directly to Backblaze B2
       await uploadB2Part(
         info.uploadUrl,
         info.authorizationToken,
@@ -1369,13 +1384,61 @@ async function uploadLargeVideoToB2(file, title, caption) {
         loaded => {
           const pct = Math.min(
             99,
-            Math.round((uploaded + loaded) / file.size * 100)
+            Math.round(
+              (uploaded + loaded) / file.size * 100
+            )
           );
 
           $("fileProgressBar").style.width = pct + "%";
           setUploadStatus("B2 Upload " + pct + "%");
         }
       );
+
+      uploaded += chunk.size;
+      hashes.push(sha1);
+    }
+
+    // 3. Finish multipart upload
+    setUploadStatus("B2 Upload ပြီးပါပြီ။ Finalizing...");
+
+    const finish = await workerPost("/upload/finish", {
+      fileId: fileId,
+      partSha1Array: hashes
+    });
+
+    if (!finish.success) {
+      throw Error("B2 Upload Finish မအောင်မြင်ပါ။");
+    }
+
+    uploadCompleted = true;
+
+    $("fileProgressBar").style.width = "100%";
+    setUploadStatus("B2 Upload အောင်မြင်ပါပြီ။");
+
+    return finish;
+
+  } catch (error) {
+    console.error("TMK B2 Upload Error:", error);
+
+    // Cancel incomplete multipart upload
+    if (fileId && !uploadCompleted) {
+      try {
+        await workerPost("/upload/cancel", {
+          fileId: fileId
+        });
+      } catch (cancelError) {
+        console.error("B2 Cancel Error:", cancelError);
+      }
+    }
+
+    setUploadStatus(
+      "Upload မအောင်မြင်ပါ: " +
+      (error.message || error)
+    );
+
+    throw error;
+  }
+}
 
       uploaded += chunk.size;
       hashes.push(sha1);
