@@ -1210,58 +1210,99 @@ async function workerPost(path,body){
  return result;
 }
 
-function uploadB2Part(url, token, partNumber, sha1, blob, onProgress) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-
-    let host = "Unknown";
+function uploadB2Part(
+  fileId,
+  partNumber,
+  sha1,
+  blob,
+  onProgress
+) {
+  return new Promise(async (resolve, reject) => {
     try {
-      host = new URL(url).host;
-    } catch (e) {}
-
-    xhr.open("POST", url);
-    xhr.timeout = 20 * 60 * 1000;
-
-    xhr.setRequestHeader("Authorization", token);
-    xhr.setRequestHeader("X-Bz-Part-Number", String(partNumber));
-    xhr.setRequestHeader("X-Bz-Content-Sha1", sha1);
-    xhr.setRequestHeader("Content-Type", "application/octet-stream");
-
-    xhr.upload.onprogress = e => {
-      if (e.lengthComputable) onProgress(e.loaded);
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-      } else {
-        reject(new Error(
-          "B2 HTTP " + xhr.status + ": " +
-          (xhr.responseText || "No response")
-        ));
+      if (!currentUser) {
+        throw new Error("Login အရင်ဝင်ပါ");
       }
-    };
 
-    xhr.onerror = () => {
-      reject(new Error(
-        "B2 Network/CORS Error | HTTP: " +
-        xhr.status + " | Host: " + host +
-        " | Online: " + navigator.onLine
-      ));
-    };
+      const token = await currentUser.getIdToken();
+      const xhr = new XMLHttpRequest();
 
-    xhr.ontimeout = () => {
-      reject(new Error("B2 Upload Timeout | Host: " + host));
-    };
+      xhr.open("POST", WORKER_URL + "/upload/part");
+      xhr.timeout = 20 * 60 * 1000;
 
-    xhr.onabort = () => {
-      reject(new Error("B2 Upload Aborted"));
-    };
+      xhr.setRequestHeader(
+        "Authorization",
+        "Bearer " + token
+      );
 
-    xhr.send(blob);
+      xhr.setRequestHeader(
+        "X-TMK-File-Id",
+        fileId
+      );
+
+      xhr.setRequestHeader(
+        "X-TMK-Part-Number",
+        String(partNumber)
+      );
+
+      xhr.setRequestHeader(
+        "X-TMK-Part-SHA1",
+        sha1
+      );
+
+      xhr.setRequestHeader(
+        "Content-Type",
+        "application/octet-stream"
+      );
+
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable && onProgress) {
+          onProgress(e.loaded);
+        }
+      };
+
+      xhr.onload = () => {
+        let result = {};
+
+        try {
+          result = JSON.parse(xhr.responseText);
+        } catch (e) {}
+
+        if (
+          xhr.status >= 200 &&
+          xhr.status < 300 &&
+          result.success
+        ) {
+          resolve(result);
+        } else {
+          reject(new Error(
+            result.message ||
+            "Worker Upload Error HTTP " + xhr.status
+          ));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error(
+          "Cloudflare Worker Network/CORS Error | HTTP: " +
+          xhr.status
+        ));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Worker Upload Timeout"));
+      };
+
+      xhr.onabort = () => {
+        reject(new Error("Upload Aborted"));
+      };
+
+      xhr.send(blob);
+
+    } catch (error) {
+      reject(error);
+    }
   });
 }
-
 async function uploadLargeVideoToB2(file, title, caption) {
   let fileId = null;
   let uploadCompleted = false;
