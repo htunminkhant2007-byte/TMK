@@ -1252,6 +1252,8 @@ function uploadB2Part(
 }
 
 /* LARGE VIDEO UPLOAD */
+
+
 async function uploadLargeVideoToB2(file, title, caption) {
   let fileId = null;
   let uploadCompleted = false;
@@ -1261,7 +1263,7 @@ async function uploadLargeVideoToB2(file, title, caption) {
       throw Error("Video File မရှိပါ။");
     }
 
-    setUploadStatus("B2 Upload စတင်နေပါတယ်...");
+    setUploadStatus("Cloudflare Upload စတင်နေပါတယ်...");
     $("fileProgressBar").style.width = "0%";
 
     const init = await workerPost("/upload/init", {
@@ -1283,11 +1285,11 @@ async function uploadLargeVideoToB2(file, title, caption) {
       partCount < 1 ||
       partCount > 10000
     ) {
-      throw Error("Worker Init Response မမှန်ပါ။");
+      throw Error("Cloudflare Init Response မမှန်ပါ။");
     }
 
     if (partCount !== Math.ceil(file.size / partSize)) {
-      throw Error("Part Count မကိုက်ညီပါ။");
+      throw Error("Video Part အရေအတွက် မကိုက်ညီပါ။");
     }
 
     const hashes = [];
@@ -1299,24 +1301,14 @@ async function uploadLargeVideoToB2(file, title, caption) {
       const end = Math.min(start + partSize, file.size);
       const chunk = file.slice(start, end);
 
-      setUploadStatus(
-        "B2 Part " + partNumber + "/" + partCount
-      );
-
       const sha1 = await sha1Hex(chunk);
 
-      const info = await workerPost("/upload/part-url", {
-        fileId,
-        partNumber
-      });
-
-      if (!info.uploadUrl || !info.authorizationToken) {
-        throw Error("B2 Upload URL မရပါ။");
-      }
+      setUploadStatus(
+        "Cloudflare Part " + partNumber + "/" + partCount
+      );
 
       await uploadB2Part(
-        info.uploadUrl,
-        info.authorizationToken,
+        fileId,
         partNumber,
         sha1,
         chunk,
@@ -1327,7 +1319,7 @@ async function uploadLargeVideoToB2(file, title, caption) {
           );
 
           $("fileProgressBar").style.width = percent + "%";
-          setUploadStatus("B2 Upload " + percent + "%");
+          setUploadStatus("Cloudflare Upload " + percent + "%");
         }
       );
 
@@ -1335,15 +1327,21 @@ async function uploadLargeVideoToB2(file, title, caption) {
       hashes.push(sha1);
     }
 
-    setUploadStatus("B2 Upload Finalizing...");
+    setUploadStatus("B2 ထဲ သိမ်းဆည်းနေပါတယ်...");
 
     const finished = await workerPost("/upload/finish", {
       fileId,
       partSha1Array: hashes
     });
 
-    if (!finished.videoUrl) {
-      throw Error("B2 Video URL မရပါ။");
+    const videoUrl =
+      finished.videoUrl ||
+      finished.url ||
+      init.videoUrl ||
+      init.url;
+
+    if (!videoUrl) {
+      throw Error("Worker က Video URL ပြန်မပေးပါ။");
     }
 
     uploadCompleted = true;
@@ -1353,8 +1351,8 @@ async function uploadLargeVideoToB2(file, title, caption) {
     await saveVideoRecord({
       title: title || file.name,
       caption: caption || "",
-      videoUrl: finished.videoUrl,
-      storagePath: finished.fileName || file.name,
+      videoUrl,
+      storagePath: finished.fileName || init.fileName || file.name,
       storageProvider: "Backblaze B2"
     });
 
@@ -1364,13 +1362,13 @@ async function uploadLargeVideoToB2(file, title, caption) {
     return finished;
 
   } catch (error) {
-    console.error("TMK B2 Upload Error:", error);
+    console.error("TMK Cloudflare Upload Error:", error);
 
     if (fileId && !uploadCompleted) {
       try {
         await workerPost("/upload/cancel", { fileId });
       } catch (cancelError) {
-        console.warn("B2 Cancel Error:", cancelError);
+        console.warn("Cancel Error:", cancelError);
       }
     }
 
