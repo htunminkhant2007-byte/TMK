@@ -357,45 +357,6 @@ textarea{min-height:75px}
  </div>
 </div>
 <script>
-(async function () {
-  const box = document.createElement("div");
-
-  box.style.cssText =
-    "position:fixed;top:10px;left:10px;right:10px;" +
-    "z-index:999999;background:#111;color:white;" +
-    "padding:15px;border:2px solid #00cc88;" +
-    "border-radius:10px;font-size:14px;";
-
-
-  const hosts = [
-    ["Firebase SDK", "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js"],
-    ["Firebase Database", "https://tmk-video-default-rtdb.firebaseio.com/.json"],
-    ["Cloudflare Worker", "https://tmk-video-api.htunminkhant2007.workers.dev"],
-    ["Supabase", "https://neatplekkujtxkajmeyg.supabase.co"]
-  ];
-
-  for (const [name, url] of hosts) {
-    const line = document.createElement("div");
-    
-
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-
-      await fetch(url, {
-        mode: "no-cors",
-        cache: "no-store",
-        signal: controller.signal
-      });
-
-      
-
-  const note = document.createElement("div");
- 
-  note.style.marginTop = "10px";
-  box.appendChild(note);
-})();
-</script>
 
 <script type="module">
 import {initializeApp}
