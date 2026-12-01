@@ -1177,79 +1177,100 @@ async function workerPost(path, body) {
   return result;
 }
 
-/* DIRECT B2 PART UPLOAD */
+/* CLOUDFLARE WORKER PART UPLOAD */
 function uploadB2Part(
-  uploadUrl,
-  authorizationToken,
+  fileId,
   partNumber,
   sha1,
   blob,
   onProgress
 ) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-
-    xhr.open("POST", uploadUrl);
-    xhr.timeout = 20 * 60 * 1000;
-
-    xhr.setRequestHeader(
-      "Authorization",
-      authorizationToken
-    );
-
-    xhr.setRequestHeader(
-      "X-Bz-Part-Number",
-      String(partNumber)
-    );
-
-    xhr.setRequestHeader(
-      "X-Bz-Content-Sha1",
-      sha1
-    );
-
-    xhr.setRequestHeader(
-      "Content-Type",
-      "application/octet-stream"
-    );
-
-    xhr.upload.onprogress = event => {
-      if (event.lengthComputable && onProgress) {
-        onProgress(event.loaded);
+  return new Promise(async (resolve, reject) => {
+    try {
+      if (!currentUser) {
+        throw new Error("Login အရင်ဝင်ပါ");
       }
-    };
 
-    xhr.onload = () => {
-      let result = {};
+      const token = await currentUser.getIdToken();
 
-      try {
-        result = JSON.parse(xhr.responseText);
-      } catch (e) {}
+      const xhr = new XMLHttpRequest();
 
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(result);
-      } else {
-        reject(new Error(
-          result.message ||
-          "B2 Part Upload Error HTTP " + xhr.status
-        ));
-      }
-    };
+      xhr.open("POST", WORKER_URL + "/upload/part");
+      xhr.timeout = 20 * 60 * 1000;
 
-    xhr.onerror = () => {
-      reject(new Error("B2 Network / CORS Error"));
-    };
+      xhr.setRequestHeader(
+        "Authorization",
+        "Bearer " + token
+      );
 
-    xhr.ontimeout = () => {
-      reject(new Error("B2 Upload Timeout"));
-    };
+      xhr.setRequestHeader(
+        "X-TMK-File-Id",
+        fileId
+      );
 
-    xhr.onabort = () => {
-      reject(new Error("B2 Upload Aborted"));
-    };
+      xhr.setRequestHeader(
+        "X-TMK-Part-Number",
+        String(partNumber)
+      );
 
-    xhr.send(blob);
+      xhr.setRequestHeader(
+        "X-TMK-Part-SHA1",
+        sha1
+      );
+
+      xhr.setRequestHeader(
+        "Content-Type",
+        "application/octet-stream"
+      );
+
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && onProgress) {
+          onProgress(event.loaded);
+        }
+      };
+
+      xhr.onload = () => {
+        let result = {};
+
+        try {
+          result = JSON.parse(xhr.responseText);
+        } catch (e) {}
+
+        if (
+          xhr.status >= 200 &&
+          xhr.status < 300 &&
+          result.success
+        ) {
+          resolve(result);
+        } else {
+          reject(new Error(
+            result.error ||
+            result.message ||
+            "Cloudflare Part Upload Error HTTP " + xhr.status
+          ));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Cloudflare Worker Network / CORS Error"));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Cloudflare Upload Timeout"));
+      };
+
+      xhr.onabort = () => {
+        reject(new Error("Cloudflare Upload Aborted"));
+      };
+
+      xhr.send(blob);
+
+    } catch (error) {
+      reject(error);
+    }
   });
 }
+
 
 /* LARGE VIDEO UPLOAD */
 
