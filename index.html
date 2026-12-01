@@ -356,6 +356,56 @@ textarea{min-height:75px}
   <button class="btn primary" id="panelCommentSend">ပို့ရန်</button>
  </div>
 </div>
+<script>
+(async function () {
+  const box = document.createElement("div");
+
+  box.style.cssText =
+    "position:fixed;top:10px;left:10px;right:10px;" +
+    "z-index:999999;background:#111;color:white;" +
+    "padding:15px;border:2px solid #00cc88;" +
+    "border-radius:10px;font-size:14px;";
+
+  box.innerHTML = "<b>TMK NETWORK TEST</b><br>စစ်ဆေးနေသည်...";
+  document.body.appendChild(box);
+
+  const hosts = [
+    ["Firebase SDK", "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js"],
+    ["Firebase Database", "https://tmk-video-default-rtdb.firebaseio.com/.json"],
+    ["Cloudflare Worker", "https://tmk-video-api.htunminkhant2007.workers.dev"],
+    ["Supabase", "https://neatplekkujtxkajmeyg.supabase.co"]
+  ];
+
+  for (const [name, url] of hosts) {
+    const line = document.createElement("div");
+    line.textContent = name + " : စစ်ဆေးနေသည်...";
+    box.appendChild(line);
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+
+      await fetch(url, {
+        mode: "no-cors",
+        cache: "no-store",
+        signal: controller.signal
+      });
+
+      clearTimeout(timer);
+      line.textContent = name + " : ချိတ်ဆက်နိုင်";
+    } catch (error) {
+      line.textContent = name + " : မရောက်နိုင် (" + error.name + ")";
+    }
+  }
+
+  const note = document.createElement("div");
+  note.textContent =
+    "မှတ်ချက် - ချိတ်ဆက်နိုင်ဆိုတာ Server အလုပ်လုပ်ကြောင်း အပြည့်အဝ အတည်ပြုတာ မဟုတ်ပါ။";
+  note.style.marginTop = "10px";
+  box.appendChild(note);
+})();
+</script>
+
 <script type="module">
 import {initializeApp}
  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -803,7 +853,7 @@ function setupVideoButtons(){
 
   button.addEventListener("click",()=>{
    audioUnlocked=true;
-   video.muted=true;
+   video.muted=false;
    muteOthers(video);
    video.dataset.userPaused="false";
    video.play().catch(()=>updatePlayButton(video));
@@ -813,7 +863,7 @@ function setupVideoButtons(){
    if(video.paused){
     audioUnlocked=true;
     video.dataset.userPaused="false";
-    video.muted=true;
+    video.muted=false;
     muteOthers(video);
     video.play().catch(()=>{});
    }else{
@@ -1012,10 +1062,11 @@ function setupAutoplay(){
     });
 
     if(video.dataset.userPaused!=="true"){
-     video.muted=true;
+     video.muted=false;
      video.volume=1;
+
      video.play().catch(error=>{
-      console.log("Autoplay blocked:",error);
+      console.log("Autoplay with sound blocked:",error);
       updatePlayButton(video);
      });
     }
@@ -1082,150 +1133,160 @@ function updateVideoCount(){
 }
 
 /* UPLOAD HELPERS */
-const MAX_FILE_SIZE=5*1024*1024*1024;
-const SUPABASE_LIMIT=50*1024*1024;
+const MAX_FILE_SIZE = 5 * 1024 * 1024 * 1024;
 
-function setUploadStatus(message){
- $("fileStatus").textContent=message;
+function setUploadStatus(message) {
+  $("fileStatus").textContent = message;
 }
 
-async function getUploadPermission(file){
- if(!currentUser)throw Error("Login အရင်ဝင်ပါ");
- const token=await currentUser.getIdToken();
+async function sha1Hex(blob) {
+  const buffer = await blob.arrayBuffer();
+  const hash = await crypto.subtle.digest("SHA-1", buffer);
 
- const response=await fetch(UPLOAD_FUNCTION_URL,{
-  method:"POST",
-  headers:{
-   Authorization:"Bearer "+token,
-   apikey:SUPABASE_PUBLISHABLE_KEY,
-   "Content-Type":"application/json"
-  },
-  body:JSON.stringify({
-   filename:file.name.replace(/[^a-zA-Z0-9._-]/g,"_"),
-   contentType:file.type||"application/octet-stream"
-  })
- });
-
- const result=await response.json().catch(()=>({}));
- if(!response.ok||!result.success){
-  throw Error(result.error||result.message||"Supabase Permission Error: "+response.status);
- }
- return result;
+  return Array.from(new Uint8Array(hash))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-function uploadWithProgress(url,file){
- return new Promise((resolve,reject)=>{
-  const xhr=new XMLHttpRequest();
-  xhr.open("PUT",url);
-  xhr.setRequestHeader("Content-Type",file.type||"application/octet-stream");
-  xhr.upload.onprogress=e=>{
-   if(e.lengthComputable){
-    const pct=Math.round(e.loaded/e.total*100);
-    $("fileProgressBar").style.width=pct+"%";
-    setUploadStatus("Uploading "+pct+"%");
-   }
-  };
-  xhr.onload=()=>{
-   if(xhr.status>=200&&xhr.status<300)resolve();
-   else reject(Error("Storage Error "+xhr.status+": "+xhr.responseText));
-  };
-  xhr.onerror=()=>reject(Error("Network Error"));
-  xhr.send(file);
- });
+async function workerPost(path, body) {
+  if (!currentUser) {
+    throw Error("Login အရင်ဝင်ပါ");
+  }
+
+  const token = await currentUser.getIdToken();
+
+  const response = await fetch(WORKER_URL + path, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok || !result.success) {
+    throw Error(
+      result.message ||
+      result.error ||
+      "Worker API Error " + response.status
+    );
+  }
+
+  return result;
 }
 
-async function sha1Hex(blob){
- const buffer=await blob.arrayBuffer();
- const hash=await crypto.subtle.digest("SHA-1",buffer);
- return Array.from(new Uint8Array(hash))
-  .map(b=>b.toString(16).padStart(2,"0")).join("");
-}
-
-async function workerPost(path,body){
- if(!currentUser)throw Error("Login အရင်ဝင်ပါ");
- const token=await currentUser.getIdToken();
- const response=await fetch(WORKER_URL+path,{
-  method:"POST",
-  headers:{
-   Authorization:"Bearer "+token,
-   "Content-Type":"application/json"
-  },
-  body:JSON.stringify(body)
- });
- const result=await response.json().catch(()=>({}));
- if(!response.ok||!result.success){
-  throw Error(result.message||result.error||"Worker API Error "+response.status);
- }
- return result;
-}
-
+/* CLOUDFLARE WORKER PART UPLOAD */
 function uploadB2Part(
-  uploadUrl,
-  authorizationToken,
+  fileId,
   partNumber,
   sha1,
   blob,
   onProgress
 ) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", uploadUrl);
-    xhr.timeout = 20 * 60 * 1000;
-
-    xhr.setRequestHeader("Authorization", authorizationToken);
-    xhr.setRequestHeader("X-Bz-Part-Number", String(partNumber));
-    xhr.setRequestHeader("X-Bz-Content-Sha1", sha1);
-    xhr.setRequestHeader("Content-Type", "application/octet-stream");
-
-    xhr.upload.onprogress = event => {
-      if (event.lengthComputable && typeof onProgress === "function") {
-        onProgress(event.loaded, event.total);
-      }
-    };
-
-    xhr.onload = () => {
-      let result = {};
-      try {
-        result = JSON.parse(xhr.responseText || "{}");
-      } catch (error) {
-        // B2 may return an empty/non-JSON response on some failures.
+  return new Promise(async (resolve, reject) => {
+    try {
+      if (!currentUser) {
+        throw new Error("Login အရင်ဝင်ပါ");
       }
 
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(result);
-      } else {
-        reject(new Error(
-          result.message || result.error ||
-          "Backblaze B2 Part Upload Error HTTP " + xhr.status +
-          (xhr.responseText ? ": " + xhr.responseText.slice(0, 300) : "")
-        ));
-      }
-    };
+      const token = await currentUser.getIdToken();
 
-    xhr.onerror = () => reject(new Error(
-      "B2 Network/CORS Error။ Bucket CORS မှာ GitHub Pages Origin ကို ခွင့်ပြုထားပါ။"
-    ));
-    xhr.ontimeout = () => reject(new Error("B2 Part Upload Timeout"));
-    xhr.onabort = () => reject(new Error("B2 Upload Aborted"));
-    xhr.send(blob);
+      const xhr = new XMLHttpRequest();
+
+      xhr.open("POST", WORKER_URL + "/upload/part");
+      xhr.timeout = 20 * 60 * 1000;
+
+      xhr.setRequestHeader(
+        "Authorization",
+        "Bearer " + token
+      );
+
+      xhr.setRequestHeader(
+        "X-TMK-File-Id",
+        fileId
+      );
+
+      xhr.setRequestHeader(
+        "X-TMK-Part-Number",
+        String(partNumber)
+      );
+
+      xhr.setRequestHeader(
+        "X-TMK-Part-SHA1",
+        sha1
+      );
+
+      xhr.setRequestHeader(
+        "Content-Type",
+        "application/octet-stream"
+      );
+
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable && onProgress) {
+          onProgress(event.loaded);
+        }
+      };
+
+      xhr.onload = () => {
+        let result = {};
+
+        try {
+          result = JSON.parse(xhr.responseText);
+        } catch (e) {}
+
+        if (
+          xhr.status >= 200 &&
+          xhr.status < 300 &&
+          result.success
+        ) {
+          resolve(result);
+        } else {
+          reject(new Error(
+            result.error ||
+            result.message ||
+            "Cloudflare Part Upload Error HTTP " + xhr.status
+          ));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Cloudflare Worker Network / CORS Error"));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Cloudflare Upload Timeout"));
+      };
+
+      xhr.onabort = () => {
+        reject(new Error("Cloudflare Upload Aborted"));
+      };
+
+      xhr.send(blob);
+
+    } catch (error) {
+      reject(error);
+    }
   });
 }
+
+
+/* LARGE VIDEO UPLOAD */
+
 
 async function uploadLargeVideoToB2(file, title, caption) {
   let fileId = null;
   let uploadCompleted = false;
 
   try {
-    if (!file) throw new Error("Video File မရှိပါ။");
-    if (!file.size) throw new Error("Video File အလွတ်ဖြစ်နေပါတယ်။");
-    if (file.size > MAX_FILE_SIZE) {
-      throw new Error("အများဆုံး 5GB သာတင်နိုင်ပါတယ်။");
+    if (!file || file.size <= 0) {
+      throw Error("Video File မရှိပါ။");
     }
 
-    setUploadStatus("B2 Multipart Upload စတင်နေပါတယ်...");
+    setUploadStatus("Cloudflare Upload စတင်နေပါတယ်...");
     $("fileProgressBar").style.width = "0%";
 
-    // Worker v4.1.0: create the multipart upload and return fileId/partSize/partCount.
     const init = await workerPost("/upload/init", {
       fileName: file.name,
       fileSize: file.size,
@@ -1233,109 +1294,113 @@ async function uploadLargeVideoToB2(file, title, caption) {
     });
 
     fileId = init.fileId;
+
     const partSize = Number(init.partSize);
     const partCount = Number(init.partCount);
 
-    if (!fileId || !Number.isSafeInteger(partSize) || partSize < 5 * 1024 * 1024 ||
-        !Number.isInteger(partCount) || partCount < 1 || partCount > 10000) {
-      throw new Error("Worker /upload/init Response မမှန်ပါ။ fileId, partSize, partCount ကို စစ်ပါ။");
+    if (
+      !fileId ||
+      !Number.isFinite(partSize) ||
+      partSize < 5 * 1024 * 1024 ||
+      !Number.isInteger(partCount) ||
+      partCount < 1 ||
+      partCount > 10000
+    ) {
+      throw Error("Cloudflare Init Response မမှန်ပါ။");
     }
+
     if (partCount !== Math.ceil(file.size / partSize)) {
-      throw new Error("Worker partCount နဲ့ Video အရွယ်အစား မကိုက်ညီပါ။");
+      throw Error("Video Part အရေအတွက် မကိုက်ညီပါ။");
     }
 
-    const partSha1Array = [];
-    let uploadedBytes = 0;
+    const hashes = [];
+    let uploaded = 0;
 
-    for (let index = 0; index < partCount; index++) {
-      const partNumber = index + 1;
-      const start = index * partSize;
+    for (let i = 0; i < partCount; i++) {
+      const partNumber = i + 1;
+      const start = i * partSize;
       const end = Math.min(start + partSize, file.size);
       const chunk = file.slice(start, end);
 
-      setUploadStatus("B2 Part " + partNumber + "/" + partCount + " ပြင်ဆင်နေပါတယ်...");
       const sha1 = await sha1Hex(chunk);
 
-      // Worker returns a temporary B2 upload URL and authorization token.
-      const partInfo = await workerPost("/upload/part-url", {
-        fileId,
-        partNumber
-      });
-
-      if (!partInfo.uploadUrl || !partInfo.authorizationToken) {
-        throw new Error("Worker /upload/part-url မှ B2 Upload URL/Token မရပါ။");
-      }
+      setUploadStatus(
+        "Cloudflare Part " + partNumber + "/" + partCount
+      );
 
       await uploadB2Part(
-        partInfo.uploadUrl,
-        partInfo.authorizationToken,
+        fileId,
         partNumber,
         sha1,
         chunk,
         loaded => {
-          const percent = Math.min(99, Math.round(
-            ((uploadedBytes + loaded) / file.size) * 100
-          ));
+          const percent = Math.min(
+            99,
+            Math.round((uploaded + loaded) / file.size * 100)
+          );
+
           $("fileProgressBar").style.width = percent + "%";
-          setUploadStatus("B2 Upload " + percent + "% (Part " + partNumber + "/" + partCount + ")");
+          setUploadStatus("Cloudflare Upload " + percent + "%");
         }
       );
 
-      uploadedBytes += chunk.size;
-      partSha1Array.push(sha1);
+      uploaded += chunk.size;
+      hashes.push(sha1);
     }
 
-    setUploadStatus("B2 Upload ပြီးပါပြီ။ Video ကို Finalize လုပ်နေပါတယ်...");
+    setUploadStatus("B2 ထဲ သိမ်းဆည်းနေပါတယ်...");
+
     const finished = await workerPost("/upload/finish", {
       fileId,
-      partSha1Array
+      partSha1Array: hashes
     });
-    uploadCompleted = true;
 
-    const videoUrl = finished.videoUrl || finished.url || finished.downloadUrl;
-    if (!videoUrl || !/^https?:\/\//i.test(videoUrl)) {
-      throw new Error("B2 Upload ပြီးပါပြီ၊ ဒါပေမဲ့ Worker Response ထဲမှာ မှန်ကန်တဲ့ videoUrl မပါပါ။");
+    const videoUrl =
+      finished.videoUrl ||
+      finished.url ||
+      init.videoUrl ||
+      init.url;
+
+    if (!videoUrl) {
+      throw Error("Worker က Video URL ပြန်မပေးပါ။");
     }
 
-    setUploadStatus("Firebase ထဲ Video အချက်အလက် သိမ်းနေပါတယ်...");
+    uploadCompleted = true;
+
+    setUploadStatus("Firebase ထဲ သိမ်းဆည်းနေပါတယ်...");
+
     await saveVideoRecord({
       title: title || file.name,
       caption: caption || "",
       videoUrl,
-      storagePath: finished.fileName || finished.name || init.fileName || file.name,
-      storageProvider: "Backblaze B2",
-      fileSize: file.size,
-      contentType: file.type || "video/mp4"
+      storagePath: finished.fileName || init.fileName || file.name,
+      storageProvider: "Backblaze B2"
     });
 
     $("fileProgressBar").style.width = "100%";
-    setUploadStatus("✅ B2 Upload နှင့် Firebase သိမ်းဆည်းမှု အောင်မြင်ပါပြီ။");
-    return { ...finished, videoUrl };
+    setUploadStatus("✅ Upload Complete!");
+
+    return finished;
 
   } catch (error) {
-    console.error("TMK B2 Upload Error:", error);
+    console.error("TMK Cloudflare Upload Error:", error);
 
-    // Cancel only if the multipart upload has not been finalized yet.
     if (fileId && !uploadCompleted) {
       try {
         await workerPost("/upload/cancel", { fileId });
       } catch (cancelError) {
-        console.warn("B2 Cancel Error:", cancelError);
+        console.warn("Cancel Error:", cancelError);
       }
     }
 
-    setUploadStatus("Upload မအောင်မြင်ပါ: " + (error.message || String(error)));
+    setUploadStatus("Upload မအောင်မြင်ပါ: " + error.message);
     throw error;
   }
 }
 
-async function uploadSmallVideo(file,title,caption){
- if(!file)throw Error("Video File မရှိပါ");
- if(file.size>=SUPABASE_LIMIT){
-  throw Error("Supabase သည် 50 MB အောက် Video များအတွက်သာ အသုံးပြုပါမည်");
- }
 
- setUploadStatus("Supabase Storage Permission တောင်းနေပါတယ်...");
+async function uploadSmallVideo(file,title,caption){
+ setUploadStatus("Supabase Permission တောင်းနေပါတယ်...");
  await getSupabase();
  const permission=await getUploadPermission(file);
 
@@ -1350,18 +1415,12 @@ async function uploadSmallVideo(file,title,caption){
 
  await uploadWithProgress(url,file);
 
- setUploadStatus("Firebase ထဲ Video အချက်အလက် သိမ်းနေပါတယ်...");
  await saveVideoRecord({
-  title:title||file.name,
-  caption:caption||"",
+  title,caption,
   videoUrl:permission.publicUrl,
   storagePath:permission.path,
-  storageProvider:"Supabase",
-  fileSize:file.size,
-  contentType:file.type||"video/mp4"
+  storageProvider:"Supabase"
  });
- $("fileProgressBar").style.width="100%";
- setUploadStatus("✅ Supabase Upload နှင့် Firebase သိမ်းဆည်းမှု အောင်မြင်ပါပြီ။");
 }
 
 async function saveVideoRecord(data){
@@ -1386,19 +1445,24 @@ async function uploadVideoFile(file,title,caption){
  if(file.size>MAX_FILE_SIZE)
   throw Error("အများဆုံး 5GB သာတင်နိုင်ပါတယ်");
 
- const allowed=["video/mp4","video/webm","video/quicktime","video/x-m4v","application/octet-stream",""];
+ const allowed=[
+  "video/mp4",
+  "video/webm",
+  "video/quicktime"
+ ];
+
  if(!allowed.includes(file.type)){
   throw Error("MP4, WebM, MOV ဖိုင်သာတင်ပါ");
  }
 
  $("fileProgressBar").style.width="0%";
 
- // 50 MB အောက်ကို Supabase၊ 50 MB နှင့်အထက်ကို B2 သို့ အလိုအလျောက်ပို့မည်။
- if(file.size<SUPABASE_LIMIT){
-  await uploadSmallVideo(file,title||file.name,caption);
- }else{
-  await uploadLargeVideoToB2(file,title||file.name,caption);
- }
+ // Video အားလုံးကို Backblaze B2 သို့ပို့မည်
+ await uploadLargeVideoToB2(
+  file,
+  title || file.name,
+  caption
+ );
 }
 /* UPLOAD BUTTON CLICK */
 $("uploadFileBtn").addEventListener("click", async () => {
