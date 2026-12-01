@@ -1133,195 +1133,137 @@ function updateVideoCount(){
 }
 
 /* UPLOAD HELPERS */
-const MAX_FILE_SIZE=5*1024*1024*1024;
-const SUPABASE_LIMIT=50*1024*1024;
+const MAX_FILE_SIZE = 5 * 1024 * 1024 * 1024;
 
-function setUploadStatus(message){
- $("fileStatus").textContent=message;
+function setUploadStatus(message) {
+  $("fileStatus").textContent = message;
 }
 
-async function getUploadPermission(file){
- if(!currentUser)throw Error("Login အရင်ဝင်ပါ");
- const token=await currentUser.getIdToken();
+async function sha1Hex(blob) {
+  const buffer = await blob.arrayBuffer();
+  const hash = await crypto.subtle.digest("SHA-1", buffer);
 
- const response=await fetch(UPLOAD_FUNCTION_URL,{
-  method:"POST",
-  headers:{
-   Authorization:"Bearer "+token,
-   apikey:SUPABASE_PUBLISHABLE_KEY,
-   "Content-Type":"application/json"
-  },
-  body:JSON.stringify({
-   filename:file.name.replace(/[^a-zA-Z0-9._-]/g,"_"),
-   contentType:file.type||"application/octet-stream"
-  })
- });
-
- const result=await response.json().catch(()=>({}));
- if(!response.ok||!result.success){
-  throw Error(result.error||result.message||"Supabase Permission Error: "+response.status);
- }
- return result;
+  return Array.from(new Uint8Array(hash))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-function uploadWithProgress(url,file){
- return new Promise((resolve,reject)=>{
-  const xhr=new XMLHttpRequest();
-  xhr.open("PUT",url);
-  xhr.setRequestHeader("Content-Type",file.type||"application/octet-stream");
-  xhr.upload.onprogress=e=>{
-   if(e.lengthComputable){
-    const pct=Math.round(e.loaded/e.total*100);
-    $("fileProgressBar").style.width=pct+"%";
-    setUploadStatus("Uploading "+pct+"%");
-   }
-  };
-  xhr.onload=()=>{
-   if(xhr.status>=200&&xhr.status<300)resolve();
-   else reject(Error("Storage Error "+xhr.status+": "+xhr.responseText));
-  };
-  xhr.onerror=()=>reject(Error("Network Error"));
-  xhr.send(file);
- });
+async function workerPost(path, body) {
+  if (!currentUser) {
+    throw Error("Login အရင်ဝင်ပါ");
+  }
+
+  const token = await currentUser.getIdToken();
+
+  const response = await fetch(WORKER_URL + path, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok || !result.success) {
+    throw Error(
+      result.message ||
+      result.error ||
+      "Worker API Error " + response.status
+    );
+  }
+
+  return result;
 }
 
-async function sha1Hex(blob){
- const buffer=await blob.arrayBuffer();
- const hash=await crypto.subtle.digest("SHA-1",buffer);
- return Array.from(new Uint8Array(hash))
-  .map(b=>b.toString(16).padStart(2,"0")).join("");
-}
-
-async function workerPost(path,body){
- if(!currentUser)throw Error("Login အရင်ဝင်ပါ");
- const token=await currentUser.getIdToken();
- const response=await fetch(WORKER_URL+path,{
-  method:"POST",
-  headers:{
-   Authorization:"Bearer "+token,
-   "Content-Type":"application/json"
-  },
-  body:JSON.stringify(body)
- });
- const result=await response.json().catch(()=>({}));
- if(!response.ok||!result.success){
-  throw Error(result.message||result.error||"Worker API Error "+response.status);
- }
- return result;
-}
-
+/* DIRECT B2 PART UPLOAD */
 function uploadB2Part(
-  fileId,
+  uploadUrl,
+  authorizationToken,
   partNumber,
   sha1,
   blob,
   onProgress
 ) {
-  return new Promise(async (resolve, reject) => {
-    try {
-      if (!currentUser) {
-        throw new Error("Login အရင်ဝင်ပါ");
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+
+    xhr.open("POST", uploadUrl);
+    xhr.timeout = 20 * 60 * 1000;
+
+    xhr.setRequestHeader(
+      "Authorization",
+      authorizationToken
+    );
+
+    xhr.setRequestHeader(
+      "X-Bz-Part-Number",
+      String(partNumber)
+    );
+
+    xhr.setRequestHeader(
+      "X-Bz-Content-Sha1",
+      sha1
+    );
+
+    xhr.setRequestHeader(
+      "Content-Type",
+      "application/octet-stream"
+    );
+
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(event.loaded);
       }
+    };
 
-      const token = await currentUser.getIdToken();
-      const xhr = new XMLHttpRequest();
+    xhr.onload = () => {
+      let result = {};
 
-      xhr.open("POST", WORKER_URL + "/upload/part");
-      xhr.timeout = 20 * 60 * 1000;
+      try {
+        result = JSON.parse(xhr.responseText);
+      } catch (e) {}
 
-      xhr.setRequestHeader(
-        "Authorization",
-        "Bearer " + token
-      );
-
-      xhr.setRequestHeader(
-        "X-TMK-File-Id",
-        fileId
-      );
-
-      xhr.setRequestHeader(
-        "X-TMK-Part-Number",
-        String(partNumber)
-      );
-
-      xhr.setRequestHeader(
-        "X-TMK-Part-SHA1",
-        sha1
-      );
-
-      xhr.setRequestHeader(
-        "Content-Type",
-        "application/octet-stream"
-      );
-
-      xhr.upload.onprogress = e => {
-        if (e.lengthComputable && onProgress) {
-          onProgress(e.loaded);
-        }
-      };
-
-      xhr.onload = () => {
-        let result = {};
-
-        try {
-          result = JSON.parse(xhr.responseText);
-        } catch (e) {}
-
-        if (
-          xhr.status >= 200 &&
-          xhr.status < 300 &&
-          result.success
-        ) {
-          resolve(result);
-        } else {
-          reject(new Error(
-            result.message ||
-            "Worker Upload Error HTTP " + xhr.status
-          ));
-        }
-      };
-
-      xhr.onerror = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(result);
+      } else {
         reject(new Error(
-          "Cloudflare Worker Network/CORS Error | HTTP: " +
-          xhr.status
+          result.message ||
+          "B2 Part Upload Error HTTP " + xhr.status
         ));
-      };
+      }
+    };
 
-      xhr.ontimeout = () => {
-        reject(new Error("Worker Upload Timeout"));
-      };
+    xhr.onerror = () => {
+      reject(new Error("B2 Network / CORS Error"));
+    };
 
-      xhr.onabort = () => {
-        reject(new Error("Upload Aborted"));
-      };
+    xhr.ontimeout = () => {
+      reject(new Error("B2 Upload Timeout"));
+    };
 
-      xhr.send(blob);
+    xhr.onabort = () => {
+      reject(new Error("B2 Upload Aborted"));
+    };
 
-    } catch (error) {
-      reject(error);
-    }
+    xhr.send(blob);
   });
 }
 
-
+/* LARGE VIDEO UPLOAD */
 async function uploadLargeVideoToB2(file, title, caption) {
   let fileId = null;
   let uploadCompleted = false;
 
   try {
-    if (!file) {
+    if (!file || file.size <= 0) {
       throw Error("Video File မရှိပါ။");
-    }
-
-    if (file.size <= 0) {
-      throw Error("Video File အလွတ်ဖြစ်နေပါတယ်။");
     }
 
     setUploadStatus("B2 Upload စတင်နေပါတယ်...");
     $("fileProgressBar").style.width = "0%";
 
-    // 1. Initialize B2 multipart upload
     const init = await workerPost("/upload/init", {
       fileName: file.name,
       fileSize: file.size,
@@ -1345,10 +1287,9 @@ async function uploadLargeVideoToB2(file, title, caption) {
     }
 
     if (partCount !== Math.ceil(file.size / partSize)) {
-      throw Error("Upload အပိုင်းအရေအတွက် မကိုက်ညီပါ။");
+      throw Error("Part Count မကိုက်ညီပါ။");
     }
 
-    // 2. Upload video parts
     const hashes = [];
     let uploaded = 0;
 
@@ -1364,17 +1305,15 @@ async function uploadLargeVideoToB2(file, title, caption) {
 
       const sha1 = await sha1Hex(chunk);
 
-      // Get B2 upload URL for this part
       const info = await workerPost("/upload/part-url", {
-        fileId: fileId,
-        partNumber: partNumber
+        fileId,
+        partNumber
       });
 
       if (!info.uploadUrl || !info.authorizationToken) {
         throw Error("B2 Upload URL မရပါ။");
       }
 
-      // Upload directly to Backblaze B2
       await uploadB2Part(
         info.uploadUrl,
         info.authorizationToken,
@@ -1382,15 +1321,13 @@ async function uploadLargeVideoToB2(file, title, caption) {
         sha1,
         chunk,
         loaded => {
-          const pct = Math.min(
+          const percent = Math.min(
             99,
-            Math.round(
-              (uploaded + loaded) / file.size * 100
-            )
+            Math.round((uploaded + loaded) / file.size * 100)
           );
 
-          $("fileProgressBar").style.width = pct + "%";
-          setUploadStatus("B2 Upload " + pct + "%");
+          $("fileProgressBar").style.width = percent + "%";
+          setUploadStatus("B2 Upload " + percent + "%");
         }
       );
 
@@ -1398,70 +1335,17 @@ async function uploadLargeVideoToB2(file, title, caption) {
       hashes.push(sha1);
     }
 
-    // 3. Finish multipart upload
-    setUploadStatus("B2 Upload ပြီးပါပြီ။ Finalizing...");
-
-    const finish = await workerPost("/upload/finish", {
-      fileId: fileId,
-      partSha1Array: hashes
-    });
-
-    if (!finish.success) {
-      throw Error("B2 Upload Finish မအောင်မြင်ပါ။");
-    }
-
-    uploadCompleted = true;
-
-    $("fileProgressBar").style.width = "100%";
-    setUploadStatus("B2 Upload အောင်မြင်ပါပြီ။");
-
-    return finish;
-
-  } catch (error) {
-    console.error("TMK B2 Upload Error:", error);
-
-    // Cancel incomplete multipart upload
-    if (fileId && !uploadCompleted) {
-      try {
-        await workerPost("/upload/cancel", {
-          fileId: fileId
-        });
-      } catch (cancelError) {
-        console.error("B2 Cancel Error:", cancelError);
-      }
-    }
-
-    setUploadStatus(
-      "Upload မအောင်မြင်ပါ: " +
-      (error.message || error)
-    );
-
-    throw error;
-  }
-}
-
-      uploaded += chunk.size;
-      hashes.push(sha1);
-    }
-
-    setUploadStatus("B2 Video သိမ်းဆည်းနေပါတယ်...");
+    setUploadStatus("B2 Upload Finalizing...");
 
     const finished = await workerPost("/upload/finish", {
-      fileId: fileId,
+      fileId,
       partSha1Array: hashes
     });
 
-    const videoUrl =
-      finished.videoUrl ||
-      finished.url ||
-      init.videoUrl ||
-      init.url;
-
-    if (!videoUrl) {
+    if (!finished.videoUrl) {
       throw Error("B2 Video URL မရပါ။");
     }
 
-    // B2 Upload ပြီးဆုံးသွားပြီ
     uploadCompleted = true;
 
     setUploadStatus("Firebase ထဲ သိမ်းဆည်းနေပါတယ်...");
@@ -1469,29 +1353,28 @@ async function uploadLargeVideoToB2(file, title, caption) {
     await saveVideoRecord({
       title: title || file.name,
       caption: caption || "",
-      videoUrl: videoUrl,
-      storagePath:
-        finished.fileName ||
-        init.fileName ||
-        file.name,
+      videoUrl: finished.videoUrl,
+      storagePath: finished.fileName || file.name,
       storageProvider: "Backblaze B2"
     });
 
     $("fileProgressBar").style.width = "100%";
     setUploadStatus("✅ Upload Complete!");
 
+    return finished;
+
   } catch (error) {
+    console.error("TMK B2 Upload Error:", error);
 
     if (fileId && !uploadCompleted) {
       try {
-        await workerPost("/upload/cancel", {
-          fileId: fileId
-        });
+        await workerPost("/upload/cancel", { fileId });
       } catch (cancelError) {
         console.warn("B2 Cancel Error:", cancelError);
       }
     }
 
+    setUploadStatus("Upload မအောင်မြင်ပါ: " + error.message);
     throw error;
   }
 }
