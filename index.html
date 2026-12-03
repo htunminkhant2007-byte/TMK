@@ -733,6 +733,21 @@ function renderFeed(inputVideos){
  clearEngagement();
  let videos=[...inputVideos];
 
+const ONE_GB=1024*1024*1024;
+
+// 1GB ကျော် Video တွေကို အရင်ပြမယ်
+if(feedMode==="all"){
+ videos.sort((a,b)=>{
+  const aBig=Number(a.fileSize)>=ONE_GB;
+  const bBig=Number(b.fileSize)>=ONE_GB;
+
+  if(aBig!==bBig)return Number(bBig)-Number(aBig);
+
+  return (Number(b.createdAt)||0)-
+         (Number(a.createdAt)||0);
+ });
+}
+
  if(feedMode==="following"&&currentUser){
   videos=videos.filter(v=>
    v.uid===currentUser.uid||followingIds.has(v.uid)
