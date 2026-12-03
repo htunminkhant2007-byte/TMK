@@ -37,20 +37,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
  pointer-events:none
 }
 .tabs{display:flex;align-items:center;gap:16px;pointer-events:auto}
-.topbar.tabs-hidden{
- display:none!important;
-}
 .tabs button{background:transparent;color:#aaa;font-size:13px;padding:9px 0}
-.tabs button.active{
-  color:#fff;
-  background:linear-gradient(135deg,#ff0050,#c90055);
-  border:1px solid #ff315b;
-  border-radius:28px;
-  box-shadow:
-    0 0 10px #ff005b99,
-    0 0 20px #ff005b55;
-  font-weight:900;
-}
+.tabs button.active{color:white;font-weight:bold;border-bottom:3px solid var(--cyan)}
 
 .page{display:none;position:absolute;inset:0;background:var(--bg)}
 .page.active{display:block}
@@ -61,26 +49,9 @@ button:disabled{opacity:.55;cursor:not-allowed}
  overscroll-behavior:contain
 }
 #feed::-webkit-scrollbar{display:none}
-..video-card{
- width:100%;
- height:32vh;
- min-height:235px;
- position:relative;
- background:#000;
- overflow:hidden;
- scroll-snap-align:start;
-}
-.size-badge{
- position:absolute;
- top:15px;
- left:15px;
- z-index:15;
- background:#ff0755;
- color:white;
- padding:8px 15px;
- border-radius:25px;
- font-size:15px;
- font-weight:bold;
+.video-card{
+ width:100%;height:100%;min-height:100%;position:relative;
+ background:#000;overflow:hidden;scroll-snap-align:start
 }
 .video-media{position:absolute;inset:0}
 .video-media video,.video-media iframe{
@@ -241,8 +212,8 @@ textarea{min-height:75px}
 
 <header class="topbar">
  <div class="tabs">
-  <button class="active" id="allTab">အားလုံး</button>
-  <button id="forYouTab">သင့်အတွက်</button>
+  <button class="active" id="forYouTab">သင့်အတွက်</button>
+  <button id="followingTab">လိုက်ကြည့်ထားသူများ</button>
   <button id="friendsTab">မိတ်ဆွေများ</button>
   <button id="searchTop">⌕ ရှာရန်</button>
  </div>
@@ -384,6 +355,56 @@ textarea{min-height:75px}
   <textarea id="panelCommentInput" placeholder="မှတ်ချက်ရေးရန်..."></textarea>
   <button class="btn primary" id="panelCommentSend">ပို့ရန်</button>
  </div>
+</div>
+<script>
+(async function () {
+  const box = document.createElement("div");
+
+  box.style.cssText =
+    "position:fixed;top:10px;left:10px;right:10px;" +
+    "z-index:999999;background:#111;color:white;" +
+    "padding:15px;border:2px solid #00cc88;" +
+    "border-radius:10px;font-size:14px;";
+
+  box.innerHTML = "<b>TMK NETWORK TEST</b><br>စစ်ဆေးနေသည်...";
+  document.body.appendChild(box);
+
+  const hosts = [
+    ["Firebase SDK", "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js"],
+    ["Firebase Database", "https://tmk-video-default-rtdb.firebaseio.com/.json"],
+    ["Cloudflare Worker", "https://tmk-video-api.htunminkhant2007.workers.dev"],
+    ["Supabase", "https://neatplekkujtxkajmeyg.supabase.co"]
+  ];
+
+  for (const [name, url] of hosts) {
+    const line = document.createElement("div");
+    line.textContent = name + " : စစ်ဆေးနေသည်...";
+    box.appendChild(line);
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+
+      await fetch(url, {
+        mode: "no-cors",
+        cache: "no-store",
+        signal: controller.signal
+      });
+
+      clearTimeout(timer);
+      line.textContent = name + " : ချိတ်ဆက်နိုင်";
+    } catch (error) {
+      line.textContent = name + " : မရောက်နိုင် (" + error.name + ")";
+    }
+  }
+
+  const note = document.createElement("div");
+  note.textContent =
+    "မှတ်ချက် - ချိတ်ဆက်နိုင်ဆိုတာ Server အလုပ်လုပ်ကြောင်း အပြည့်အဝ အတည်ပြုတာ မဟုတ်ပါ။";
+  note.style.marginTop = "10px";
+  box.appendChild(note);
+})();
+</script>
 
 <script type="module">
 import {initializeApp}
@@ -491,46 +512,23 @@ window.addEventListener("unhandledrejection",event=>{
 });
 
 /* PAGE NAVIGATION */
-/* PAGE NAVIGATION */
 function showPage(id){
- document.querySelectorAll(".page").forEach(p=>{
-  p.classList.remove("active");
- });
-
+ document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
  const page=$(id);
  if(!page)return;
-
  page.classList.add("active");
 
- // Home မှာသာ အပေါ် Tab ၄ ခု ပြမယ်
- const topbar=document.querySelector(".topbar");
-
- if(topbar){
-  topbar.classList.toggle(
-   "tabs-hidden",
-   id!=="homePage"
-  );
- }
-
- // အောက်ခြေ Navigation ခလုတ်
  document.querySelectorAll(".bottom-nav button").forEach(b=>{
-  b.classList.toggle(
-   "active",
-   b.dataset.page===id
-  );
+  b.classList.toggle("active",b.dataset.page===id);
  });
 
  if(id==="homePage"){
   setTimeout(setupAutoplay,100);
  }else{
   if(feedObserver)feedObserver.disconnect();
-
-  document.querySelectorAll("#feed video").forEach(v=>{
-   v.pause();
-  });
+  document.querySelectorAll("#feed video").forEach(v=>v.pause());
  }
 }
-
 document.querySelectorAll(".bottom-nav [data-page]").forEach(b=>{
  b.addEventListener("click",()=>showPage(b.dataset.page));
 });
@@ -749,21 +747,6 @@ function clearEngagement(){
 function renderFeed(inputVideos){
  clearEngagement();
  let videos=[...inputVideos];
-
-const ONE_GB=1024*1024*1024;
-
-// 1GB ကျော် Video တွေကို အရင်ပြမယ်
-if(feedMode==="all"){
- videos.sort((a,b)=>{
-  const aBig=Number(a.fileSize)>=ONE_GB;
-  const bBig=Number(b.fileSize)>=ONE_GB;
-
-  if(aBig!==bBig)return Number(bBig)-Number(aBig);
-
-  return (Number(b.createdAt)||0)-
-         (Number(a.createdAt)||0);
- });
-}
 
  if(feedMode==="following"&&currentUser){
   videos=videos.filter(v=>
@@ -1100,44 +1083,25 @@ function setupAutoplay(){
   feedObserver.observe(v);
  });
 }
-/* HOME FEED TABS */
 
+/* FEED TABS */
 async function switchFeed(mode){
-
  feedMode=mode;
-
- $("allTab").classList.toggle(
-  "active",
-  mode==="all"
- );
-
- $("forYouTab").classList.toggle(
-  "active",
-  mode==="following"
- );
-
- if(mode==="following"){
-  await loadFollowing();
- }
-
+ $("forYouTab").classList.toggle("active",mode==="all");
+ $("followingTab").classList.toggle("active",mode==="following");
+ if(mode==="following")await loadFollowing();
  renderFeed(allVideos);
 }
-
-// အားလုံး
-$("allTab").addEventListener("click",()=>{
- switchFeed("all");
-});
-
-// သင့်အတွက်
-$("forYouTab").addEventListener("click",()=>{
+$("forYouTab").addEventListener("click",()=>switchFeed("all"));
+$("followingTab").addEventListener("click",()=>{
  if(!currentUser){
-  alert("အကောင့်အရင်ဝင်ပါ");
+  alert("Login အရင်ဝင်ပါ");
   showPage("profilePage");
   return;
  }
-
  switchFeed("following");
 });
+
 /* SEARCH */
 $("searchInput").addEventListener("input",()=>{
  const q=$("searchInput").value.toLowerCase().trim();
