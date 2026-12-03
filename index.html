@@ -41,7 +41,16 @@ button:disabled{opacity:.55;cursor:not-allowed}
  display:none!important;
 }
 .tabs button{background:transparent;color:#aaa;font-size:13px;padding:9px 0}
-.tabs button.active{color:white;font-weight:bold;border-bottom:3px solid var(--cyan)}
+.tabs button.active{
+  color:#fff;
+  background:linear-gradient(135deg,#ff0050,#c90055);
+  border:1px solid #ff315b;
+  border-radius:28px;
+  box-shadow:
+    0 0 10px #ff005b99,
+    0 0 20px #ff005b55;
+  font-weight:900;
+}
 
 .page{display:none;position:absolute;inset:0;background:var(--bg)}
 .page.active{display:block}
