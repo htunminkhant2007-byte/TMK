@@ -465,23 +465,46 @@ window.addEventListener("unhandledrejection",event=>{
 });
 
 /* PAGE NAVIGATION */
+/* PAGE NAVIGATION */
 function showPage(id){
- document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+ document.querySelectorAll(".page").forEach(p=>{
+  p.classList.remove("active");
+ });
+
  const page=$(id);
  if(!page)return;
+
  page.classList.add("active");
 
+ // Home မှာသာ အပေါ် Tab ၄ ခု ပြမယ်
+ const topbar=document.querySelector(".topbar");
+
+ if(topbar){
+  topbar.classList.toggle(
+   "tabs-hidden",
+   id!=="homePage"
+  );
+ }
+
+ // အောက်ခြေ Navigation ခလုတ်
  document.querySelectorAll(".bottom-nav button").forEach(b=>{
-  b.classList.toggle("active",b.dataset.page===id);
+  b.classList.toggle(
+   "active",
+   b.dataset.page===id
+  );
  });
 
  if(id==="homePage"){
   setTimeout(setupAutoplay,100);
  }else{
   if(feedObserver)feedObserver.disconnect();
-  document.querySelectorAll("#feed video").forEach(v=>v.pause());
+
+  document.querySelectorAll("#feed video").forEach(v=>{
+   v.pause();
+  });
  }
 }
+
 document.querySelectorAll(".bottom-nav [data-page]").forEach(b=>{
  b.addEventListener("click",()=>showPage(b.dataset.page));
 });
