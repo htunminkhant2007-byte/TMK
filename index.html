@@ -1109,21 +1109,42 @@ function setupAutoplay(){
  });
 }
 
-/* FEED TABS */
+/* HOME FEED TABS */
+
 async function switchFeed(mode){
+
  feedMode=mode;
- $("forYouTab").classList.toggle("active",mode==="all");
- $("followingTab").classList.toggle("active",mode==="following");
- if(mode==="following")await loadFollowing();
+
+ $("allTab").classList.toggle(
+  "active",
+  mode==="all"
+ );
+
+ $("forYouTab").classList.toggle(
+  "active",
+  mode==="following"
+ );
+
+ if(mode==="following"){
+  await loadFollowing();
+ }
+
  renderFeed(allVideos);
 }
-$("forYouTab").addEventListener("click",()=>switchFeed("all"));
-$("followingTab").addEventListener("click",()=>{
+
+// အားလုံး
+$("allTab").addEventListener("click",()=>{
+ switchFeed("all");
+});
+
+// သင့်အတွက်
+$("forYouTab").addEventListener("click",()=>{
  if(!currentUser){
-  alert("Login အရင်ဝင်ပါ");
+  alert("အကောင့်အရင်ဝင်ပါ");
   showPage("profilePage");
   return;
  }
+
  switchFeed("following");
 });
 
