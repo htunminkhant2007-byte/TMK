@@ -37,6 +37,9 @@ button:disabled{opacity:.55;cursor:not-allowed}
  pointer-events:none
 }
 .tabs{display:flex;align-items:center;gap:16px;pointer-events:auto}
+.topbar.tabs-hidden{
+ display:none!important;
+}
 .tabs button{background:transparent;color:#aaa;font-size:13px;padding:9px 0}
 .tabs button.active{color:white;font-weight:bold;border-bottom:3px solid var(--cyan)}
 
@@ -212,8 +215,8 @@ textarea{min-height:75px}
 
 <header class="topbar">
  <div class="tabs">
-  <button class="active" id="forYouTab">သင့်အတွက်</button>
-  <button id="followingTab">လိုက်ကြည့်ထားသူများ</button>
+  <button class="active" id="allTab">အားလုံး</button>
+  <button id="forYouTab">သင့်အတွက်</button>
   <button id="friendsTab">မိတ်ဆွေများ</button>
   <button id="searchTop">⌕ ရှာရန်</button>
  </div>
@@ -355,57 +358,6 @@ textarea{min-height:75px}
   <textarea id="panelCommentInput" placeholder="မှတ်ချက်ရေးရန်..."></textarea>
   <button class="btn primary" id="panelCommentSend">ပို့ရန်</button>
  </div>
-</div>
-<script>
-(async function () {
-  const box = document.createElement("div");
-
-  box.style.cssText =
-    "position:fixed;top:10px;left:10px;right:10px;" +
-    "z-index:999999;background:#111;color:white;" +
-    "padding:15px;border:2px solid #00cc88;" +
-    "border-radius:10px;font-size:14px;";
-
-  box.innerHTML = "<b>TMK NETWORK TEST</b><br>စစ်ဆေးနေသည်...";
-  document.body.appendChild(box);
-
-  const hosts = [
-    ["Firebase SDK", "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js"],
-    ["Firebase Database", "https://tmk-video-default-rtdb.firebaseio.com/.json"],
-    ["Cloudflare Worker", "https://tmk-video-api.htunminkhant2007.workers.dev"],
-    ["Supabase", "https://neatplekkujtxkajmeyg.supabase.co"]
-  ];
-
-  for (const [name, url] of hosts) {
-    const line = document.createElement("div");
-    line.textContent = name + " : စစ်ဆေးနေသည်...";
-    box.appendChild(line);
-
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-
-      await fetch(url, {
-        mode: "no-cors",
-        cache: "no-store",
-        signal: controller.signal
-      });
-
-      clearTimeout(timer);
-      line.textContent = name + " : ချိတ်ဆက်နိုင်";
-    } catch (error) {
-      line.textContent = name + " : မရောက်နိုင် (" + error.name + ")";
-    }
-  }
-
-  const note = document.createElement("div");
-  note.textContent =
-    "မှတ်ချက် - ချိတ်ဆက်နိုင်ဆိုတာ Server အလုပ်လုပ်ကြောင်း အပြည့်အဝ အတည်ပြုတာ မဟုတ်ပါ။";
-  note.style.marginTop = "10px";
-  box.appendChild(note);
-})();
-</script>
-
 <script type="module">
 import {initializeApp}
  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -513,22 +465,44 @@ window.addEventListener("unhandledrejection",event=>{
 
 /* PAGE NAVIGATION */
 function showPage(id){
- document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+ document.querySelectorAll(".page").forEach(p=>{
+  p.classList.remove("active");
+ });
+
  const page=$(id);
  if(!page)return;
+
  page.classList.add("active");
 
+ // Home မှာသာ အပေါ် Tab ၄ ခု ပြမယ်
+ const topbar=document.querySelector(".topbar");
+
+ if(topbar){
+  topbar.classList.toggle(
+   "tabs-hidden",
+   id!=="homePage"
+  );
+ }
+
+ // အောက်ခြေ Navigation ခလုတ်
  document.querySelectorAll(".bottom-nav button").forEach(b=>{
-  b.classList.toggle("active",b.dataset.page===id);
+  b.classList.toggle(
+   "active",
+   b.dataset.page===id
+  );
  });
 
  if(id==="homePage"){
   setTimeout(setupAutoplay,100);
  }else{
   if(feedObserver)feedObserver.disconnect();
-  document.querySelectorAll("#feed video").forEach(v=>v.pause());
+
+  document.querySelectorAll("#feed video").forEach(v=>{
+   v.pause();
+  });
  }
 }
+
 document.querySelectorAll(".bottom-nav [data-page]").forEach(b=>{
  b.addEventListener("click",()=>showPage(b.dataset.page));
 });
@@ -1084,21 +1058,42 @@ function setupAutoplay(){
  });
 }
 
-/* FEED TABS */
+/* HOME FEED TABS */
+
 async function switchFeed(mode){
+
  feedMode=mode;
- $("forYouTab").classList.toggle("active",mode==="all");
- $("followingTab").classList.toggle("active",mode==="following");
- if(mode==="following")await loadFollowing();
+
+ $("allTab").classList.toggle(
+  "active",
+  mode==="all"
+ );
+
+ $("forYouTab").classList.toggle(
+  "active",
+  mode==="following"
+ );
+
+ if(mode==="following"){
+  await loadFollowing();
+ }
+
  renderFeed(allVideos);
 }
-$("forYouTab").addEventListener("click",()=>switchFeed("all"));
-$("followingTab").addEventListener("click",()=>{
+
+// အားလုံး
+$("allTab").addEventListener("click",()=>{
+ switchFeed("all");
+});
+
+// သင့်အတွက်
+$("forYouTab").addEventListener("click",()=>{
  if(!currentUser){
-  alert("Login အရင်ဝင်ပါ");
+  alert("အကောင့်အရင်ဝင်ပါ");
   showPage("profilePage");
   return;
  }
+
  switchFeed("following");
 });
 
