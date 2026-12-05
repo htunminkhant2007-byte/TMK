@@ -2578,14 +2578,6 @@ function tmkSetupGesture(area,type){
 tmkSetupGesture($("tmkBrightnessArea"),"brightness");
 tmkSetupGesture($("tmkVolumeArea"),"volume");
 
-$("tmkPlayerMore").addEventListener("click",()=>{
- tmkShowControls();
-
- if(!document.fullscreenElement &&
-    tmkPlayer.requestFullscreen){
-  tmkPlayer.requestFullscreen().catch(()=>{});
- }
-});
 
 /* CLICK VIDEO CARD TO OPEN PLAYER */
 
