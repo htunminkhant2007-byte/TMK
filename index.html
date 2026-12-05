@@ -773,6 +773,77 @@ textarea{min-height:75px}
   <button class="btn primary" id="panelCommentSend">ပို့ရန်</button>
  </div>
  </div>
+
+<!-- TMK FULL SCREEN PLAYER -->
+
+<div id="tmkPlayer" class="tmk-player">
+
+ <video id="tmkPlayerVideo" playsinline></video>
+
+ <div id="tmkBrightnessLayer" class="tmk-player-brightness"></div>
+
+ <!-- TOP BAR -->
+ <div class="tmk-player-top">
+  <button id="tmkPlayerBack">‹</button>
+  <strong id="tmkPlayerTitle">TMK VIDEO</strong>
+  <button id="tmkPlayerMore">⋮</button>
+ </div>
+
+ <!-- LEFT: BRIGHTNESS -->
+ <div class="tmk-player-side tmk-player-left"
+      id="tmkBrightnessArea">
+  <div id="tmkBrightnessValue"
+       class="tmk-player-side-indicator">
+   ☀️ 100%
+  </div>
+ </div>
+
+ <!-- RIGHT: VOLUME -->
+ <div class="tmk-player-side tmk-player-right"
+      id="tmkVolumeArea">
+  <div id="tmkVolumeValue"
+       class="tmk-player-side-indicator">
+   🔊 100%
+  </div>
+ </div>
+
+ <!-- CENTER STATUS -->
+ <div id="tmkPlayerStatus" class="tmk-player-status">
+  ▶
+ </div>
+
+ <!-- VOLUME INDICATOR -->
+ <div id="tmkVolumeIndicator"
+      class="tmk-player-volume-indicator">
+  🔊 100%
+ </div>
+
+ <!-- BOTTOM CONTROLS -->
+ <div class="tmk-player-controls">
+
+  <div class="tmk-player-main-controls">
+   <button id="tmkBack10">↶10</button>
+   <button id="tmkPlayPause">▶</button>
+   <button id="tmkForward10">10↷</button>
+  </div>
+
+  <div class="tmk-player-time">
+   <span id="tmkCurrentTime">00:00</span>
+   <span id="tmkDuration">00:00</span>
+  </div>
+
+  <input
+   id="tmkSeekBar"
+   class="tmk-player-seek"
+   type="range"
+   min="0"
+   max="1000"
+   value="0"
+  >
+
+ </div>
+</div>
+
 <script type="module">
 import {initializeApp}
  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
