@@ -2447,14 +2447,22 @@ function tmkOpenPlayer(video, title) {
 
   const source = video.currentSrc || video.src;
 
-  // Feed ထဲက Video အားလုံးကို ရပ်ပြီး အသံပိတ်မည်
+  // Feed Video အားလုံးကို ရပ်ပြီး အသံပိတ်မည်
+  if (feedObserver) {
+    feedObserver.disconnect();
+  }
+
   document.querySelectorAll("#feed video").forEach(v => {
     v.pause();
     v.muted = true;
+    v.dataset.userPaused = "true";
     updatePlayButton(v);
   });
 
   tmkPlayerVideo.pause();
+  tmkPlayerVideo.removeAttribute("src");
+  tmkPlayerVideo.load();
+
   tmkPlayerVideo.src = source;
   tmkPlayerVideo.load();
 
@@ -2470,7 +2478,9 @@ function tmkOpenPlayer(video, title) {
   tmkUpdateVolume();
   tmkUpdatePlayButton();
 
-  tmkPlayerVideo.play().catch(() => {
+  tmkPlayerVideo.play().then(() => {
+    tmkUpdatePlayButton();
+  }).catch(() => {
     tmkUpdatePlayButton();
   });
 
@@ -2480,6 +2490,7 @@ function tmkOpenPlayer(video, title) {
     tmkPlayer.requestFullscreen().catch(() => {});
   }
 }
+
 function tmkClosePlayer(){
  tmkPlayerVideo.pause();
  tmkPlayerVideo.removeAttribute("src");
