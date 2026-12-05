@@ -2440,39 +2440,44 @@ function tmkUpdatePlayButton(){
   tmkPlayerVideo.paused ? "▶" : "Ⅱ";
 }
 
-function tmkOpenPlayer(video,title){
- if(!video || !video.currentSrc && !video.src)return;
+function tmkOpenPlayer(video, title) {
+  if (!video || (!video.currentSrc && !video.src)) return;
 
- const source = video.currentSrc || video.src;
+  const source = video.currentSrc || video.src;
 
- tmkPlayerVideo.pause();
- tmkPlayerVideo.src = source;
- tmkPlayerVideo.load();
+  // Feed ထဲက Video အားလုံးကို ရပ်ပြီး အသံပိတ်မည်
+  document.querySelectorAll("#feed video").forEach(v => {
+    v.pause();
+    v.muted = true;
+    updatePlayButton(v);
+  });
 
- $("tmkPlayerTitle").textContent =
-  title || "TMK VIDEO";
+  tmkPlayerVideo.pause();
+  tmkPlayerVideo.src = source;
+  tmkPlayerVideo.load();
 
- tmkPlayer.classList.add("open");
- tmkPlayer.classList.remove("controls-hidden");
+  $("tmkPlayerTitle").textContent = title || "TMK VIDEO";
 
- tmkPlayerVideo.volume = 1;
- tmkPlayerVideo.muted = false;
+  tmkPlayer.classList.add("open");
+  tmkPlayer.classList.remove("controls-hidden");
 
- tmkUpdateBrightness();
- tmkUpdateVolume();
- tmkUpdatePlayButton();
+  tmkPlayerVideo.volume = 1;
+  tmkPlayerVideo.muted = false;
 
- tmkPlayerVideo.play().catch(()=>{
+  tmkUpdateBrightness();
+  tmkUpdateVolume();
   tmkUpdatePlayButton();
- });
 
- tmkShowControls();
+  tmkPlayerVideo.play().catch(() => {
+    tmkUpdatePlayButton();
+  });
 
- if(tmkPlayer.requestFullscreen){
-  tmkPlayer.requestFullscreen().catch(()=>{});
- }
+  tmkShowControls();
+
+  if (tmkPlayer.requestFullscreen) {
+    tmkPlayer.requestFullscreen().catch(() => {});
+  }
 }
-
 function tmkClosePlayer(){
  tmkPlayerVideo.pause();
  tmkPlayerVideo.removeAttribute("src");
