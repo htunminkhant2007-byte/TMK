@@ -1400,10 +1400,10 @@ function updatePlayButton(video) {
   card.classList.toggle("is-playing", isPlaying);
 
   if (button) {
+    button.hidden = isPlaying;
     button.classList.toggle("hidden", isPlaying);
   }
 }
-
 function watchEngagement(id){
  const stopLike=onValue(ref(db,"likes/"+id),snap=>{
   const data=snap.val()||{};
