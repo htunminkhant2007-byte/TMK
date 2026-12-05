@@ -2258,6 +2258,101 @@ const tmkPlayerVideo = $("tmkPlayerVideo");
 let tmkBrightness = 1;
 let tmkPlayerTimer = null;
 let tmkGesture = null;
+/* TMK VIDEO PLAYER DISPLAY CONTROLS */
+
+let tmkDisplayMode = "full";
+let tmkLandscapeLocked = false;
+
+function tmkSetDisplayMode(mode){
+  const labels = {
+    full: "Full",
+    fit: "Fit",
+    zoom: "Zoom"
+  };
+
+  tmkDisplayMode = mode;
+
+  tmkPlayer.classList.remove(
+    "fit-full",
+    "fit-fit",
+    "fit-zoom"
+  );
+
+  tmkPlayer.classList.add("fit-" + mode);
+
+  const button = $("tmkPlayerDisplayMode");
+
+  button.textContent = labels[mode];
+}
+
+tmkSetDisplayMode("full");
+
+
+$("tmkPlayerDisplayMode").addEventListener("click",()=>{
+  const next = {
+    full: "fit",
+    fit: "zoom",
+    zoom: "full"
+  }[tmkDisplayMode];
+
+  tmkSetDisplayMode(next);
+  tmkShowControls();
+});
+
+
+$("tmkPlayerFullscreen").addEventListener("click",async()=>{
+  try{
+    if(document.fullscreenElement){
+      await document.exitFullscreen();
+    }else if(tmkPlayer.requestFullscreen){
+      await tmkPlayer.requestFullscreen();
+    }else{
+      alert("ဒီ Browser မှာ Fullscreen မထောက်ပံ့ပါ");
+    }
+  }catch(e){
+    alert("Fullscreen မရပါ။ Browser ကို စစ်ဆေးပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+$("tmkPlayerLandscape").addEventListener("click",async()=>{
+  try{
+    if(!document.fullscreenElement && tmkPlayer.requestFullscreen){
+      await tmkPlayer.requestFullscreen();
+    }
+
+    if(screen.orientation && screen.orientation.lock){
+      if(tmkLandscapeLocked){
+        screen.orientation.unlock();
+        tmkLandscapeLocked = false;
+        $("tmkPlayerLandscape").textContent = "↻";
+      }else{
+        await screen.orientation.lock("landscape");
+        tmkLandscapeLocked = true;
+        $("tmkPlayerLandscape").textContent = "↻✓";
+      }
+    }else{
+      alert("ဖုန်း Settings ထဲက Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
+    }
+  }catch(e){
+    alert("Landscape Lock မရပါ။ Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+document.addEventListener("fullscreenchange",()=>{
+  const button = $("tmkPlayerFullscreen");
+
+  if(button){
+    button.title = document.fullscreenElement
+      ? "Fullscreen ထွက်ရန်"
+      : "Fullscreen ဝင်ရန်";
+  }
+});
 
 function tmkFormatTime(seconds){
  if(!Number.isFinite(seconds)) return "00:00";
