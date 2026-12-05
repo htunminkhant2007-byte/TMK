@@ -1359,37 +1359,35 @@ function renderFeed(inputVideos){
  setupAutoplay();
 }
 
-function setupVideoButtons(){
- $("feed").querySelectorAll("[data-play-toggle]").forEach(button=>{
-  const video=button.closest(".video-card")?.querySelector("video");
-  if(!video)return;
+function setupVideoButtons() {
+  $("feed").querySelectorAll("[data-play-toggle]").forEach(button => {
+    const video = button.closest(".video-card")?.querySelector("video");
+    if (!video) return;
 
-  button.addEventListener("click",()=>{
-   audioUnlocked=true;
-   video.muted=false;
-   muteOthers(video);
-   video.dataset.userPaused="false";
-   video.play().catch(()=>updatePlayButton(video));
-  });
+    button.addEventListener("click", e => {
+      e.preventDefault();
+      e.stopPropagation();
 
-  video.addEventListener("click",()=>{
-   if(video.paused){
-    audioUnlocked=true;
-    video.dataset.userPaused="false";
-    video.muted=false;
-    muteOthers(video);
-    video.play().catch(()=>{});
-   }else{
-    video.dataset.userPaused="true";
-    video.pause();
-   }
-  });
+      audioUnlocked = true;
+      video.muted = false;
+      muteOthers(video);
+      video.dataset.userPaused = "false";
 
-  ["play","pause","ended"].forEach(event=>{
-   video.addEventListener(event,()=>updatePlayButton(video));
+      video.play().then(() => {
+        updatePlayButton(video);
+      }).catch(() => {
+        updatePlayButton(video);
+      });
+    });
+
+    ["play", "pause", "ended"].forEach(event => {
+      video.addEventListener(event, () => {
+        updatePlayButton(video);
+      });
+    });
+
+    updatePlayButton(video);
   });
-  updatePlayButton(video);
- });
 }
 
 function updatePlayButton(video){
