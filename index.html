@@ -611,7 +611,34 @@ textarea{min-height:75px}
 .tmk-player-volume-indicator.show{
  display:block;
 }
+/* TMK VIDEO DISPLAY MODES */
+.tmk-player.fit-full video{
+  object-fit:cover;
+  transform:scale(1);
+}
 
+.tmk-player.fit-fit video{
+  object-fit:contain;
+  transform:scale(1);
+}
+
+.tmk-player.fit-zoom video{
+  object-fit:cover;
+  transform:scale(1.22);
+}
+
+.tmk-player-top-actions{
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+
+.tmk-player-top-actions button{
+  width:auto;
+  min-width:38px;
+  padding:0 9px;
+  font-size:13px;
+}
 </style>
 </head>
 
