@@ -2352,6 +2352,21 @@ document.addEventListener("fullscreenchange",()=>{
       ? "Fullscreen ထွက်ရန်"
       : "Fullscreen ဝင်ရန်";
   }
+
+  if(!document.fullscreenElement && tmkLandscapeLocked){
+    try{
+      screen.orientation.unlock();
+    }catch(e){}
+
+    tmkLandscapeLocked = false;
+
+    const landscapeButton = $("tmkPlayerLandscape");
+    if(landscapeButton){
+      landscapeButton.textContent = "↻";
+    }
+  }
+});
+  }
 });
 
 function tmkFormatTime(seconds){
