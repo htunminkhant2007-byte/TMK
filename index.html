@@ -1390,10 +1390,18 @@ function setupVideoButtons() {
   });
 }
 
-function updatePlayButton(video){
- const button=video.closest(".video-card")?.querySelector("[data-play-toggle]");
- if(!button)return;
- button.classList.toggle("hidden",!video.paused&&!video.ended);
+function updatePlayButton(video) {
+  const card = video.closest(".video-card");
+  if (!card) return;
+
+  const button = card.querySelector("[data-play-toggle]");
+  const isPlaying = !video.paused && !video.ended;
+
+  card.classList.toggle("is-playing", isPlaying);
+
+  if (button) {
+    button.classList.toggle("hidden", isPlaying);
+  }
 }
 
 function watchEngagement(id){
