@@ -85,27 +85,27 @@ button:disabled{opacity:.55;cursor:not-allowed}
  background:linear-gradient(transparent,#0008);pointer-events:none
 }
 
-
-.video-play-toggle{
- position:absolute;
- top:50%;
- left:50%;
- transform:translate(-50%,-50%);
- z-index:9;
- width:68px;
- height:68px;
- border-radius:50%;
- background:#0009;
- color:white;
- font-size:32px;
- border:2px solid #ffffffaa;
- display:flex;
- align-items:center;
- justify-content:center;
+.video-play-toggle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #0009;
+  color: white;
+  font-size: 32px;
+  border: 2px solid #ffffffaa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.video-card.is-playing .video-play-toggle{
- display:none!important;
+.video-play-toggle.hidden,
+.video-card.is-playing .video-play-toggle {
+  display: none !important;
 }
 
 .video-card.is-playing .video-pause-toggle{
