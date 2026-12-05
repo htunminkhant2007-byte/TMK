@@ -84,17 +84,38 @@ button:disabled{opacity:.55;cursor:not-allowed}
  content:"";position:absolute;inset:35% 0 0;
  background:linear-gradient(transparent,#0008);pointer-events:none
 }
+
+
 .video-play-toggle{
- position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
- z-index:9;width:68px;height:68px;border-radius:50%;
- background:#0009;color:white;font-size:32px;
- border:2px solid #ffffffaa
+ position:absolute;
+ top:50%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ z-index:9;
+ width:68px;
+ height:68px;
+ border-radius:50%;
+ background:#0009;
+ color:white;
+ font-size:32px;
+ border:2px solid #ffffffaa;
+ display:flex;
+ align-items:center;
+ justify-content:center;
 }
-.actions{
- position:absolute;right:9px;bottom:112px;z-index:12;
- width:55px;display:flex;flex-direction:column;
- align-items:center;gap:12px
+
+.video-card.is-playing .video-play-toggle{
+ display:none!important;
 }
+
+.video-card.is-playing .video-pause-toggle{
+ display:none!important;
+}
+
+.video-card:not(.is-playing) .video-pause-toggle{
+ display:none!important;
+}
+
 .actions button{
  width:46px;height:46px;border-radius:50%;
  background:#15151dba;color:white;font-size:24px;
