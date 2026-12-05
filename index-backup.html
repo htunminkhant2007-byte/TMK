@@ -441,6 +441,177 @@ textarea{min-height:75px}
   transform:translateX(-50%);
  }
 }
+
+/* TMK FULL SCREEN VIDEO PLAYER */
+
+.tmk-player{
+ position:fixed;
+ inset:0;
+ z-index:2000;
+ display:none;
+ background:#000;
+ color:white;
+ overflow:hidden;
+ touch-action:pan-y;
+}
+
+.tmk-player.open{
+ display:block;
+}
+
+.tmk-player video{
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ object-fit:contain;
+ background:#000;
+}
+
+.tmk-player-top{
+ position:absolute;
+ top:0;
+ left:0;
+ right:0;
+ z-index:10;
+ padding:calc(env(safe-area-inset-top) + 12px) 15px 15px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ background:linear-gradient(#0009,transparent);
+}
+
+.tmk-player-top button{
+ background:#2228;
+ color:white;
+ border:0;
+ border-radius:50%;
+ width:42px;
+ height:42px;
+ font-size:23px;
+}
+
+.tmk-player-side{
+ position:absolute;
+ top:15%;
+ bottom:18%;
+ width:22%;
+ z-index:5;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ pointer-events:auto;
+}
+
+.tmk-player-left{
+ left:0;
+}
+
+.tmk-player-right{
+ right:0;
+}
+
+.tmk-player-side-indicator{
+ background:#0009;
+ padding:12px;
+ border-radius:25px;
+ font-size:14px;
+ opacity:0;
+ transition:opacity .2s;
+ pointer-events:none;
+}
+
+.tmk-player-side-indicator.show{
+ opacity:1;
+}
+
+.tmk-player-controls{
+ position:absolute;
+ left:0;
+ right:0;
+ bottom:0;
+ z-index:12;
+ padding:35px 15px calc(env(safe-area-inset-bottom) + 16px);
+ background:linear-gradient(transparent,#000c);
+ transition:opacity .25s;
+}
+
+.tmk-player.controls-hidden .tmk-player-controls,
+.tmk-player.controls-hidden .tmk-player-top{
+ opacity:0;
+ pointer-events:none;
+}
+
+.tmk-player-main-controls{
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:35px;
+ margin-bottom:20px;
+}
+
+.tmk-player-main-controls button{
+ background:transparent;
+ color:white;
+ font-size:30px;
+ border:0;
+}
+
+.tmk-player-time{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ font-size:13px;
+ margin-bottom:8px;
+}
+
+.tmk-player-seek{
+ width:100%;
+ height:5px;
+ accent-color:#ff315b;
+ cursor:pointer;
+}
+
+.tmk-player-status{
+ position:absolute;
+ top:50%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ z-index:8;
+ font-size:35px;
+ background:#0007;
+ border-radius:50%;
+ padding:18px;
+ pointer-events:none;
+}
+
+.tmk-player-brightness{
+ position:absolute;
+ inset:0;
+ z-index:3;
+ background:#000;
+ opacity:0;
+ pointer-events:none;
+}
+
+.tmk-player-volume-indicator{
+ position:absolute;
+ top:50%;
+ right:12px;
+ z-index:15;
+ transform:translateY(-50%);
+ writing-mode:vertical-rl;
+ color:white;
+ background:#0009;
+ padding:12px 7px;
+ border-radius:20px;
+ display:none;
+}
+
+.tmk-player-volume-indicator.show{
+ display:block;
+}
+
 </style>
 </head>
 
@@ -602,6 +773,77 @@ textarea{min-height:75px}
   <button class="btn primary" id="panelCommentSend">ပို့ရန်</button>
  </div>
  </div>
+
+<!-- TMK FULL SCREEN PLAYER -->
+
+<div id="tmkPlayer" class="tmk-player">
+
+ <video id="tmkPlayerVideo" playsinline></video>
+
+ <div id="tmkBrightnessLayer" class="tmk-player-brightness"></div>
+
+ <!-- TOP BAR -->
+ <div class="tmk-player-top">
+  <button id="tmkPlayerBack">‹</button>
+  <strong id="tmkPlayerTitle">TMK VIDEO</strong>
+  <button id="tmkPlayerMore">⋮</button>
+ </div>
+
+ <!-- LEFT: BRIGHTNESS -->
+ <div class="tmk-player-side tmk-player-left"
+      id="tmkBrightnessArea">
+  <div id="tmkBrightnessValue"
+       class="tmk-player-side-indicator">
+   ☀️ 100%
+  </div>
+ </div>
+
+ <!-- RIGHT: VOLUME -->
+ <div class="tmk-player-side tmk-player-right"
+      id="tmkVolumeArea">
+  <div id="tmkVolumeValue"
+       class="tmk-player-side-indicator">
+   🔊 100%
+  </div>
+ </div>
+
+ <!-- CENTER STATUS -->
+ <div id="tmkPlayerStatus" class="tmk-player-status">
+  ▶
+ </div>
+
+ <!-- VOLUME INDICATOR -->
+ <div id="tmkVolumeIndicator"
+      class="tmk-player-volume-indicator">
+  🔊 100%
+ </div>
+
+ <!-- BOTTOM CONTROLS -->
+ <div class="tmk-player-controls">
+
+  <div class="tmk-player-main-controls">
+   <button id="tmkBack10">↶10</button>
+   <button id="tmkPlayPause">▶</button>
+   <button id="tmkForward10">10↷</button>
+  </div>
+
+  <div class="tmk-player-time">
+   <span id="tmkCurrentTime">00:00</span>
+   <span id="tmkDuration">00:00</span>
+  </div>
+
+  <input
+   id="tmkSeekBar"
+   class="tmk-player-seek"
+   type="range"
+   min="0"
+   max="1000"
+   value="0"
+  >
+
+ </div>
+</div>
+
 <script type="module">
 import {initializeApp}
  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -1974,6 +2216,269 @@ $("tmkCameraUpload").addEventListener("click",async()=>{
   alert("Upload Error: "+e.message);
  }finally{button.disabled=false;}
 });
+
+/* TMK FULL SCREEN PLAYER SYSTEM */
+
+const tmkPlayer = $("tmkPlayer");
+const tmkPlayerVideo = $("tmkPlayerVideo");
+
+let tmkBrightness = 1;
+let tmkPlayerTimer = null;
+let tmkGesture = null;
+
+function tmkFormatTime(seconds){
+ if(!Number.isFinite(seconds)) return "00:00";
+
+ const min = Math.floor(seconds / 60);
+ const sec = Math.floor(seconds % 60);
+
+ return String(min).padStart(2,"0") + ":" +
+        String(sec).padStart(2,"0");
+}
+
+function tmkShowControls(){
+ tmkPlayer.classList.remove("controls-hidden");
+
+ clearTimeout(tmkPlayerTimer);
+
+ tmkPlayerTimer = setTimeout(()=>{
+  if(!tmkPlayerVideo.paused){
+   tmkPlayer.classList.add("controls-hidden");
+  }
+ },3000);
+}
+
+function tmkUpdateBrightness(){
+ $("tmkBrightnessLayer").style.opacity =
+  String(Math.max(0,Math.min(.85,(1-tmkBrightness)*.85)));
+
+ $("tmkBrightnessValue").textContent =
+  "☀️ " + Math.round(tmkBrightness*100) + "%";
+}
+
+function tmkUpdateVolume(){
+ const volume = Math.round(tmkPlayerVideo.volume*100);
+
+ $("tmkVolumeValue").textContent =
+  "🔊 " + volume + "%";
+
+ $("tmkVolumeIndicator").textContent =
+  "🔊 " + volume + "%";
+}
+
+function tmkUpdatePlayButton(){
+ $("tmkPlayPause").textContent =
+  tmkPlayerVideo.paused ? "▶" : "Ⅱ";
+
+ $("tmkPlayerStatus").textContent =
+  tmkPlayerVideo.paused ? "▶" : "Ⅱ";
+}
+
+function tmkOpenPlayer(video,title){
+ if(!video || !video.currentSrc && !video.src)return;
+
+ const source = video.currentSrc || video.src;
+
+ tmkPlayerVideo.pause();
+ tmkPlayerVideo.src = source;
+ tmkPlayerVideo.load();
+
+ $("tmkPlayerTitle").textContent =
+  title || "TMK VIDEO";
+
+ tmkPlayer.classList.add("open");
+ tmkPlayer.classList.remove("controls-hidden");
+
+ tmkPlayerVideo.volume = 1;
+ tmkPlayerVideo.muted = false;
+
+ tmkUpdateBrightness();
+ tmkUpdateVolume();
+ tmkUpdatePlayButton();
+
+ tmkPlayerVideo.play().catch(()=>{
+  tmkUpdatePlayButton();
+ });
+
+ tmkShowControls();
+
+ if(tmkPlayer.requestFullscreen){
+  tmkPlayer.requestFullscreen().catch(()=>{});
+ }
+}
+
+function tmkClosePlayer(){
+ tmkPlayerVideo.pause();
+ tmkPlayerVideo.removeAttribute("src");
+ tmkPlayerVideo.load();
+
+ tmkPlayer.classList.remove("open","controls-hidden");
+
+ clearTimeout(tmkPlayerTimer);
+
+ if(document.fullscreenElement){
+  document.exitFullscreen().catch(()=>{});
+ }
+
+ tmkUpdatePlayButton();
+}
+
+$("tmkPlayerBack").addEventListener("click",tmkClosePlayer);
+
+$("tmkPlayPause").addEventListener("click",()=>{
+ if(tmkPlayerVideo.paused){
+  tmkPlayerVideo.play().catch(()=>{});
+ }else{
+  tmkPlayerVideo.pause();
+ }
+
+ tmkUpdatePlayButton();
+ tmkShowControls();
+});
+
+$("tmkPlayerVideo").addEventListener("click",()=>{
+ if(tmkPlayerVideo.paused){
+  tmkPlayerVideo.play().catch(()=>{});
+ }else{
+  tmkPlayerVideo.pause();
+ }
+
+ tmkUpdatePlayButton();
+ tmkShowControls();
+});
+
+$("tmkBack10").addEventListener("click",()=>{
+ tmkPlayerVideo.currentTime =
+  Math.max(0,tmkPlayerVideo.currentTime-10);
+
+ tmkShowControls();
+});
+
+$("tmkForward10").addEventListener("click",()=>{
+ tmkPlayerVideo.currentTime =
+  Math.min(
+   tmkPlayerVideo.duration || 0,
+   tmkPlayerVideo.currentTime+10
+  );
+
+ tmkShowControls();
+});
+
+tmkPlayerVideo.addEventListener("timeupdate",()=>{
+ $("tmkCurrentTime").textContent =
+  tmkFormatTime(tmkPlayerVideo.currentTime);
+
+ $("tmkSeekBar").value =
+  tmkPlayerVideo.duration
+   ? tmkPlayerVideo.currentTime/tmkPlayerVideo.duration*1000
+   : 0;
+});
+
+tmkPlayerVideo.addEventListener("loadedmetadata",()=>{
+ $("tmkDuration").textContent =
+  tmkFormatTime(tmkPlayerVideo.duration);
+});
+
+tmkPlayerVideo.addEventListener("play",tmkUpdatePlayButton);
+tmkPlayerVideo.addEventListener("pause",tmkUpdatePlayButton);
+
+$("tmkSeekBar").addEventListener("input",()=>{
+ if(!Number.isFinite(tmkPlayerVideo.duration))return;
+
+ tmkPlayerVideo.currentTime =
+  Number($("tmkSeekBar").value)/1000*
+  tmkPlayerVideo.duration;
+
+ tmkShowControls();
+});
+
+/* LEFT SIDE: BRIGHTNESS */
+/* RIGHT SIDE: VOLUME */
+
+function tmkSetupGesture(area,type){
+ area.addEventListener("pointerdown",e=>{
+  tmkGesture = {
+   type,
+   startY:e.clientY,
+   startValue:type==="brightness"
+    ? tmkBrightness
+    : tmkPlayerVideo.volume
+  };
+
+  area.setPointerCapture(e.pointerId);
+ });
+
+ area.addEventListener("pointermove",e=>{
+  if(!tmkGesture || tmkGesture.type!==type)return;
+
+  const difference =
+   (tmkGesture.startY-e.clientY)/180;
+
+  const value = Math.max(
+   0,
+   Math.min(1,tmkGesture.startValue+difference)
+  );
+
+  if(type==="brightness"){
+   tmkBrightness = Math.max(.15,value);
+   tmkUpdateBrightness();
+   $("tmkBrightnessValue").classList.add("show");
+  }else{
+   tmkPlayerVideo.volume = value;
+   tmkPlayerVideo.muted = value===0;
+   tmkUpdateVolume();
+   $("tmkVolumeValue").classList.add("show");
+  }
+ });
+
+ area.addEventListener("pointerup",()=>{
+  tmkGesture=null;
+
+  setTimeout(()=>{
+   $("tmkBrightnessValue").classList.remove("show");
+   $("tmkVolumeValue").classList.remove("show");
+  },1000);
+
+  tmkShowControls();
+ });
+
+ area.addEventListener("pointercancel",()=>{
+  tmkGesture=null;
+ });
+}
+
+tmkSetupGesture($("tmkBrightnessArea"),"brightness");
+tmkSetupGesture($("tmkVolumeArea"),"volume");
+
+$("tmkPlayerMore").addEventListener("click",()=>{
+ tmkShowControls();
+
+ if(!document.fullscreenElement &&
+    tmkPlayer.requestFullscreen){
+  tmkPlayer.requestFullscreen().catch(()=>{});
+ }
+});
+
+/* CLICK VIDEO CARD TO OPEN PLAYER */
+
+$("feed").addEventListener("click",e=>{
+ const card=e.target.closest(".video-card");
+
+ if(!card || e.target.closest("button"))return;
+
+ const video=card.querySelector("video");
+
+ if(!video)return;
+
+ const title =
+  card.querySelector(".video-info strong")?.textContent ||
+  "TMK VIDEO";
+
+ tmkOpenPlayer(video,title);
+});
+
+console.log("TMK Full Screen Player Ready");
+
 
 /* CLEANUP */
 window.addEventListener("pagehide",()=>{
