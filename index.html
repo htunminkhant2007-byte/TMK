@@ -2433,11 +2433,13 @@ function tmkUpdateVolume(){
 }
 
 function tmkUpdatePlayButton(){
- $("tmkPlayPause").textContent =
-  tmkPlayerVideo.paused ? "▶" : "Ⅱ";
+ const button = $("tmkPlayPause");
+ const paused = tmkPlayerVideo.paused || tmkPlayerVideo.ended;
 
- $("tmkPlayerStatus").textContent =
-  tmkPlayerVideo.paused ? "▶" : "Ⅱ";
+ button.textContent = "▶";
+ button.classList.toggle("hidden", !paused);
+
+ $("tmkPlayerStatus").textContent = paused ? "▶" : "";
 }
 
 function tmkOpenPlayer(video, title) {
