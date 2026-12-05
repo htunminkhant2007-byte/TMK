@@ -611,7 +611,34 @@ textarea{min-height:75px}
 .tmk-player-volume-indicator.show{
  display:block;
 }
+/* TMK VIDEO DISPLAY MODES */
+.tmk-player.fit-full video{
+  object-fit:cover;
+  transform:scale(1);
+}
 
+.tmk-player.fit-fit video{
+  object-fit:contain;
+  transform:scale(1);
+}
+
+.tmk-player.fit-zoom video{
+  object-fit:cover;
+  transform:scale(1.22);
+}
+
+.tmk-player-top-actions{
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+
+.tmk-player-top-actions button{
+  width:auto;
+  min-width:38px;
+  padding:0 9px;
+  font-size:13px;
+}
 </style>
 </head>
 
@@ -786,8 +813,13 @@ textarea{min-height:75px}
  <div class="tmk-player-top">
   <button id="tmkPlayerBack">‹</button>
   <strong id="tmkPlayerTitle">TMK VIDEO</strong>
-  <button id="tmkPlayerMore">⋮</button>
- </div>
+
+  <div class="tmk-player-top-actions">
+    <button id="tmkPlayerDisplayMode" title="Video Display Mode">Full</button>
+    <button id="tmkPlayerLandscape" title="Landscape Mode">↻</button>
+    <button id="tmkPlayerFullscreen" title="Fullscreen">⛶</button>
+  </div>
+</div>
 
  <!-- LEFT: BRIGHTNESS -->
  <div class="tmk-player-side tmk-player-left"
@@ -2225,7 +2257,114 @@ const tmkPlayerVideo = $("tmkPlayerVideo");
 let tmkBrightness = 1;
 let tmkPlayerTimer = null;
 let tmkGesture = null;
+/* TMK VIDEO PLAYER DISPLAY CONTROLS */
 
+let tmkDisplayMode = "full";
+let tmkLandscapeLocked = false;
+
+function tmkSetDisplayMode(mode){
+  const labels = {
+    full: "Full",
+    fit: "Fit",
+    zoom: "Zoom"
+  };
+
+  tmkDisplayMode = mode;
+
+  tmkPlayer.classList.remove(
+    "fit-full",
+    "fit-fit",
+    "fit-zoom"
+  );
+
+  tmkPlayer.classList.add("fit-" + mode);
+
+  const button = $("tmkPlayerDisplayMode");
+
+  button.textContent = labels[mode];
+}
+
+tmkSetDisplayMode("full");
+
+
+$("tmkPlayerDisplayMode").addEventListener("click",()=>{
+  const next = {
+    full: "fit",
+    fit: "zoom",
+    zoom: "full"
+  }[tmkDisplayMode];
+
+  tmkSetDisplayMode(next);
+  tmkShowControls();
+});
+
+
+$("tmkPlayerFullscreen").addEventListener("click",async()=>{
+  try{
+    if(document.fullscreenElement){
+      await document.exitFullscreen();
+    }else if(tmkPlayer.requestFullscreen){
+      await tmkPlayer.requestFullscreen();
+    }else{
+      alert("ဒီ Browser မှာ Fullscreen မထောက်ပံ့ပါ");
+    }
+  }catch(e){
+    alert("Fullscreen မရပါ။ Browser ကို စစ်ဆေးပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+$("tmkPlayerLandscape").addEventListener("click",async()=>{
+  try{
+    if(!document.fullscreenElement && tmkPlayer.requestFullscreen){
+      await tmkPlayer.requestFullscreen();
+    }
+
+    if(screen.orientation && screen.orientation.lock){
+      if(tmkLandscapeLocked){
+        screen.orientation.unlock();
+        tmkLandscapeLocked = false;
+        $("tmkPlayerLandscape").textContent = "↻";
+      }else{
+        await screen.orientation.lock("landscape");
+        tmkLandscapeLocked = true;
+        $("tmkPlayerLandscape").textContent = "↻✓";
+      }
+    }else{
+      alert("ဖုန်း Settings ထဲက Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
+    }
+  }catch(e){
+    alert("Landscape Lock မရပါ။ Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+document.addEventListener("fullscreenchange",()=>{
+  const button = $("tmkPlayerFullscreen");
+
+  if(button){
+    button.title = document.fullscreenElement
+      ? "Fullscreen ထွက်ရန်"
+      : "Fullscreen ဝင်ရန်";
+  }
+
+  if(!document.fullscreenElement && tmkLandscapeLocked){
+    try{
+      screen.orientation.unlock();
+    }catch(e){}
+
+    tmkLandscapeLocked = false;
+
+    const landscapeButton = $("tmkPlayerLandscape");
+    if(landscapeButton){
+      landscapeButton.textContent = "↻";
+    }
+  }
+});
 function tmkFormatTime(seconds){
  if(!Number.isFinite(seconds)) return "00:00";
 
@@ -2450,14 +2589,6 @@ function tmkSetupGesture(area,type){
 tmkSetupGesture($("tmkBrightnessArea"),"brightness");
 tmkSetupGesture($("tmkVolumeArea"),"volume");
 
-$("tmkPlayerMore").addEventListener("click",()=>{
- tmkShowControls();
-
- if(!document.fullscreenElement &&
-    tmkPlayer.requestFullscreen){
-  tmkPlayer.requestFullscreen().catch(()=>{});
- }
-});
 
 /* CLICK VIDEO CARD TO OPEN PLAYER */
 
