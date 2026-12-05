@@ -84,17 +84,38 @@ button:disabled{opacity:.55;cursor:not-allowed}
  content:"";position:absolute;inset:35% 0 0;
  background:linear-gradient(transparent,#0008);pointer-events:none
 }
-.video-play-toggle{
- position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
- z-index:9;width:68px;height:68px;border-radius:50%;
- background:#0009;color:white;font-size:32px;
- border:2px solid #ffffffaa
+
+.video-play-toggle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #0009;
+  color: white;
+  font-size: 32px;
+  border: 2px solid #ffffffaa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.actions{
- position:absolute;right:9px;bottom:112px;z-index:12;
- width:55px;display:flex;flex-direction:column;
- align-items:center;gap:12px
+
+.video-play-toggle.hidden,
+.video-card.is-playing .video-play-toggle {
+  display: none !important;
 }
+
+.video-card.is-playing .video-pause-toggle{
+ display:none!important;
+}
+
+.video-card:not(.is-playing) .video-pause-toggle{
+ display:none!important;
+}
+
 .actions button{
  width:46px;height:46px;border-radius:50%;
  background:#15151dba;color:white;font-size:24px;
@@ -1338,45 +1359,51 @@ function renderFeed(inputVideos){
  setupAutoplay();
 }
 
-function setupVideoButtons(){
- $("feed").querySelectorAll("[data-play-toggle]").forEach(button=>{
-  const video=button.closest(".video-card")?.querySelector("video");
-  if(!video)return;
+function setupVideoButtons() {
+  $("feed").querySelectorAll("[data-play-toggle]").forEach(button => {
+    const video = button.closest(".video-card")?.querySelector("video");
+    if (!video) return;
 
-  button.addEventListener("click",()=>{
-   audioUnlocked=true;
-   video.muted=false;
-   muteOthers(video);
-   video.dataset.userPaused="false";
-   video.play().catch(()=>updatePlayButton(video));
-  });
+    button.addEventListener("click", e => {
+      e.preventDefault();
+      e.stopPropagation();
 
-  video.addEventListener("click",()=>{
-   if(video.paused){
-    audioUnlocked=true;
-    video.dataset.userPaused="false";
-    video.muted=false;
-    muteOthers(video);
-    video.play().catch(()=>{});
-   }else{
-    video.dataset.userPaused="true";
-    video.pause();
-   }
-  });
+      audioUnlocked = true;
+      video.muted = false;
+      muteOthers(video);
+      video.dataset.userPaused = "false";
 
-  ["play","pause","ended"].forEach(event=>{
-   video.addEventListener(event,()=>updatePlayButton(video));
+      video.play().then(() => {
+        updatePlayButton(video);
+      }).catch(() => {
+        updatePlayButton(video);
+      });
+    });
+
+    ["play", "pause", "ended"].forEach(event => {
+      video.addEventListener(event, () => {
+        updatePlayButton(video);
+      });
+    });
+
+    updatePlayButton(video);
   });
-  updatePlayButton(video);
- });
 }
 
-function updatePlayButton(video){
- const button=video.closest(".video-card")?.querySelector("[data-play-toggle]");
- if(!button)return;
- button.classList.toggle("hidden",!video.paused&&!video.ended);
-}
+function updatePlayButton(video) {
+  const card = video.closest(".video-card");
+  if (!card) return;
 
+  const button = card.querySelector("[data-play-toggle]");
+  const isPlaying = !video.paused && !video.ended;
+
+  card.classList.toggle("is-playing", isPlaying);
+
+  if (button) {
+    button.hidden = isPlaying;
+    button.classList.toggle("hidden", isPlaying);
+  }
+}
 function watchEngagement(id){
  const stopLike=onValue(ref(db,"likes/"+id),snap=>{
   const data=snap.val()||{};
@@ -2406,44 +2433,62 @@ function tmkUpdateVolume(){
 }
 
 function tmkUpdatePlayButton(){
- $("tmkPlayPause").textContent =
-  tmkPlayerVideo.paused ? "▶" : "Ⅱ";
+ const button = $("tmkPlayPause");
+ const paused = tmkPlayerVideo.paused || tmkPlayerVideo.ended;
 
- $("tmkPlayerStatus").textContent =
-  tmkPlayerVideo.paused ? "▶" : "Ⅱ";
+ button.textContent = "▶";
+ button.classList.toggle("hidden", !paused);
+
+ $("tmkPlayerStatus").textContent = paused ? "▶" : "";
 }
 
-function tmkOpenPlayer(video,title){
- if(!video || !video.currentSrc && !video.src)return;
+function tmkOpenPlayer(video, title) {
+  if (!video || (!video.currentSrc && !video.src)) return;
 
- const source = video.currentSrc || video.src;
+  const source = video.currentSrc || video.src;
 
- tmkPlayerVideo.pause();
- tmkPlayerVideo.src = source;
- tmkPlayerVideo.load();
+  // Feed Video အားလုံးကို ရပ်ပြီး အသံပိတ်မည်
+  if (feedObserver) {
+    feedObserver.disconnect();
+  }
 
- $("tmkPlayerTitle").textContent =
-  title || "TMK VIDEO";
+  document.querySelectorAll("#feed video").forEach(v => {
+    v.pause();
+    v.muted = true;
+    v.dataset.userPaused = "true";
+    updatePlayButton(v);
+  });
 
- tmkPlayer.classList.add("open");
- tmkPlayer.classList.remove("controls-hidden");
+  tmkPlayerVideo.pause();
+  tmkPlayerVideo.removeAttribute("src");
+  tmkPlayerVideo.load();
 
- tmkPlayerVideo.volume = 1;
- tmkPlayerVideo.muted = false;
+  tmkPlayerVideo.src = source;
+  tmkPlayerVideo.load();
 
- tmkUpdateBrightness();
- tmkUpdateVolume();
- tmkUpdatePlayButton();
+  $("tmkPlayerTitle").textContent = title || "TMK VIDEO";
 
- tmkPlayerVideo.play().catch(()=>{
+  tmkPlayer.classList.add("open");
+  tmkPlayer.classList.remove("controls-hidden");
+
+  tmkPlayerVideo.volume = 1;
+  tmkPlayerVideo.muted = false;
+
+  tmkUpdateBrightness();
+  tmkUpdateVolume();
   tmkUpdatePlayButton();
- });
 
- tmkShowControls();
+  tmkPlayerVideo.play().then(() => {
+    tmkUpdatePlayButton();
+  }).catch(() => {
+    tmkUpdatePlayButton();
+  });
 
- if(tmkPlayer.requestFullscreen){
-  tmkPlayer.requestFullscreen().catch(()=>{});
- }
+  tmkShowControls();
+
+  if (tmkPlayer.requestFullscreen) {
+    tmkPlayer.requestFullscreen().catch(() => {});
+  }
 }
 
 function tmkClosePlayer(){
