@@ -1852,31 +1852,10 @@ function setupAutoplay() {
 
   if (!videos.length) return;
 
-  // Internet speed ကို ခန့်မှန်းမည်
-  const connection =
-    navigator.connection ||
-    navigator.mozConnection ||
-    navigator.webkitConnection;
-
-  function isSlowNetwork() {
-    if (!connection) return false;
-
-    return (
-      connection.saveData === true ||
-      ["slow-2g", "2g", "3g"].includes(
-        connection.effectiveType
-      )
-    );
-  }
-
   videos.forEach(video => {
     if (!video.dataset.userPaused) {
       video.dataset.userPaused = "false";
     }
-
-    video.muted = true;
-    video.playsInline = true;
-    video.loop = true;
     video.preload = "none";
   });
 
@@ -1884,33 +1863,23 @@ function setupAutoplay() {
 
   function updatePreload(activeVideo) {
     const activeIndex = videos.indexOf(activeVideo);
-    const slow = isSlowNetwork();
 
     videos.forEach((video, index) => {
       let mode = "none";
 
-      // လက်ရှိကြည့်နေတဲ့ Video
-      if (index === activeIndex) {
+      if (
+        index === activeIndex ||
+        index === activeIndex + 1
+      ) {
         mode = "auto";
-      }
-
-      // နောက် Video ကို ကြိုတင်ပြင်ဆင်မည်
-      else if (index === activeIndex + 1) {
-        mode = slow ? "metadata" : "auto";
-      }
-
-      // အရင် Video ကို အချက်အလက်သာတင်မည်
-      else if (index === activeIndex - 1) {
+      } else if (index === activeIndex - 1) {
         mode = "metadata";
       }
 
       if (video.preload !== mode) {
         video.preload = mode;
 
-        if (
-          mode === "auto" &&
-          video.readyState === 0
-        ) {
+        if (mode === "auto" && video.readyState === 0) {
           video.load();
         }
       }
@@ -1920,16 +1889,10 @@ function setupAutoplay() {
   function chooseActiveVideo() {
     scheduled = false;
 
-    if (
-      typeof tmkPlayer !== "undefined" &&
-      tmkPlayer.classList.contains("open")
-    ) {
-      return;
-    }
+    if (tmkPlayer.classList.contains("open")) return;
 
     const feedRect = feed.getBoundingClientRect();
-    const feedCenter =
-      (feedRect.top + feedRect.bottom) / 2;
+    const feedCenter = (feedRect.top + feedRect.bottom) / 2;
 
     let bestVideo = null;
     let bestDistance = Infinity;
@@ -1937,32 +1900,17 @@ function setupAutoplay() {
     videos.forEach(video => {
       const rect = video.getBoundingClientRect();
 
-      const visibleTop = Math.max(
-        rect.top,
-        feedRect.top
-      );
-
-      const visibleBottom = Math.min(
-        rect.bottom,
-        feedRect.bottom
-      );
-
-      const visibleHeight = Math.max(
-        0,
-        visibleBottom - visibleTop
-      );
+      const visibleTop = Math.max(rect.top, feedRect.top);
+      const visibleBottom = Math.min(rect.bottom, feedRect.bottom);
+      const visibleHeight = Math.max(0, visibleBottom - visibleTop);
 
       const visibleRatio =
         visibleHeight / Math.max(1, rect.height);
 
       if (visibleRatio < 0.25) return;
 
-      const videoCenter =
-        (rect.top + rect.bottom) / 2;
-
-      const distance = Math.abs(
-        videoCenter - feedCenter
-      );
+      const videoCenter = (rect.top + rect.bottom) / 2;
+      const distance = Math.abs(videoCenter - feedCenter);
 
       if (distance < bestDistance) {
         bestDistance = distance;
@@ -1979,7 +1927,6 @@ function setupAutoplay() {
       return;
     }
 
-    // အခြား Video များကို ရပ်မည်
     videos.forEach(video => {
       if (video !== bestVideo) {
         video.pause();
@@ -1988,10 +1935,8 @@ function setupAutoplay() {
       }
     });
 
-    // Internet အလိုက် ကြိုတင်တင်မည်
     updatePreload(bestVideo);
 
-    // User ကိုယ်တိုင် Pause လုပ်ထားလျှင် မဖွင့်ပါ
     if (bestVideo.dataset.userPaused === "true") {
       return;
     }
@@ -2007,7 +1952,6 @@ function setupAutoplay() {
     if (scheduled) return;
 
     scheduled = true;
-
     requestAnimationFrame(chooseActiveVideo);
   }
 
@@ -2030,8 +1974,7 @@ function setupAutoplay() {
     );
   }
 
-  feed._tmkAutoplayScrollHandler =
-    scheduleUpdate;
+  feed._tmkAutoplayScrollHandler = scheduleUpdate;
 
   feed.addEventListener(
     "scroll",
