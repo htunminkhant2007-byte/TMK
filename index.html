@@ -2636,21 +2636,32 @@ function tmkOpenPlayer(video, title) {
   }
 }
 
-function tmkClosePlayer(){
- tmkPlayerVideo.pause();
- tmkPlayerVideo.removeAttribute("src");
- tmkPlayerVideo.load();
 
- tmkPlayer.classList.remove("open","controls-hidden");
+function tmkClosePlayer() {
+  tmkPlayerVideo.pause();
+  tmkPlayerVideo.removeAttribute("src");
+  tmkPlayerVideo.load();
 
- clearTimeout(tmkPlayerTimer);
+  tmkPlayer.classList.remove(
+    "open",
+    "controls-hidden"
+  );
 
- if(document.fullscreenElement){
-  document.exitFullscreen().catch(()=>{});
- }
+  clearTimeout(tmkPlayerTimer);
 
- tmkUpdatePlayButton();
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+
+  document.querySelectorAll("#feed video").forEach(video => {
+    video.dataset.userPaused = "false";
+  });
+
+  tmkUpdatePlayButton();
+
+  setupAutoplay();
 }
+
 
 $("tmkPlayerBack").addEventListener("click",tmkClosePlayer);
 
