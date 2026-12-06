@@ -2633,8 +2633,7 @@ function tmkOpenPlayer(video, title) {
     tmkPlayer.requestFullscreen().catch(() => {});
   }
 }
-
-
+  
 function tmkClosePlayer() {
   tmkPlayerVideo.pause();
   tmkPlayerVideo.removeAttribute("src");
@@ -2659,7 +2658,6 @@ function tmkClosePlayer() {
 
   setupAutoplay();
 }
-
 
 $("tmkPlayerBack").addEventListener("click",tmkClosePlayer);
 
