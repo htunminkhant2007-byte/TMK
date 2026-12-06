@@ -2794,44 +2794,45 @@ function tmkFormatTime(seconds){
         String(sec).padStart(2,"0");
 }
 
+
 function tmkShowControls(){
- tmkPlayer.classList.remove("controls-hidden");
+  tmkPlayer.classList.remove("controls-hidden");
 
- clearTimeout(tmkPlayerTimer);
+  clearTimeout(tmkPlayerTimer);
 
- tmkPlayerTimer = setTimeout(()=>{
-  if(!tmkPlayerVideo.paused){
-   tmkPlayer.classList.add("controls-hidden");
-  }
- },3000);
+  tmkPlayerTimer = setTimeout(() => {
+    if (!tmkPlayerVideo.paused) {
+      tmkPlayer.classList.add("controls-hidden");
+    }
+  }, 3000);
 }
 
 function tmkUpdateBrightness(){
- $("tmkBrightnessLayer").style.opacity =
-  String(Math.max(0,Math.min(.85,(1-tmkBrightness)*.85)));
+  $("tmkBrightnessLayer").style.opacity =
+    String(Math.max(0, Math.min(.85, (1 - tmkBrightness) * .85)));
 
- $("tmkBrightnessValue").textContent =
-  "☀️ " + Math.round(tmkBrightness*100) + "%";
+  $("tmkBrightnessValue").textContent =
+    "☀️ " + Math.round(tmkBrightness * 100) + "%";
 }
 
 function tmkUpdateVolume(){
- const volume = Math.round(tmkPlayerVideo.volume*100);
+  const volume = Math.round(tmkPlayerVideo.volume * 100);
 
- $("tmkVolumeValue").textContent =
-  "🔊 " + volume + "%";
+  $("tmkVolumeValue").textContent =
+    "🔊 " + volume + "%";
 
- $("tmkVolumeIndicator").textContent =
-  "🔊 " + volume + "%";
+  $("tmkVolumeIndicator").textContent =
+    "🔊 " + volume + "%";
 }
 
 function tmkUpdatePlayButton(){
- const button = $("tmkPlayPause");
- const paused = tmkPlayerVideo.paused || tmkPlayerVideo.ended;
+  const button = $("tmkPlayPause");
+  const paused = tmkPlayerVideo.paused || tmkPlayerVideo.ended;
 
- button.textContent = "▶";
- button.classList.toggle("hidden", !paused);
+  button.textContent = "▶";
+  button.classList.toggle("hidden", !paused);
 
- $("tmkPlayerStatus").textContent = paused ? "▶" : "";
+  $("tmkPlayerStatus").textContent = paused ? "▶" : "";
 }
 
 function tmkOpenPlayer(video, title) {
@@ -2839,7 +2840,6 @@ function tmkOpenPlayer(video, title) {
 
   const source = video.currentSrc || video.src;
 
-  // Feed Video အားလုံးကို ရပ်ပြီး အသံပိတ်မည်
   if (feedObserver) {
     feedObserver.disconnect();
   }
@@ -2851,6 +2851,8 @@ function tmkOpenPlayer(video, title) {
     updatePlayButton(v);
   });
 
+  clearTimeout(tmkPlayerTimer);
+
   tmkPlayerVideo.pause();
   tmkPlayerVideo.removeAttribute("src");
   tmkPlayerVideo.load();
@@ -2861,7 +2863,9 @@ function tmkOpenPlayer(video, title) {
   $("tmkPlayerTitle").textContent = title || "TMK VIDEO";
 
   tmkPlayer.classList.add("open");
-  tmkPlayer.classList.remove("controls-hidden");
+
+  // Player ဖွင့်ချိန်မှာ ခလုတ်အားလုံး ဖျောက်ထားမည်
+  tmkPlayer.classList.add("controls-hidden");
 
   tmkPlayerVideo.volume = 1;
   tmkPlayerVideo.muted = false;
@@ -2876,13 +2880,34 @@ function tmkOpenPlayer(video, title) {
     tmkUpdatePlayButton();
   });
 
-  tmkShowControls();
-
   if (tmkPlayer.requestFullscreen) {
     tmkPlayer.requestFullscreen().catch(() => {});
   }
 }
-  
+
+// Video Player ကို တစ်ချက်နှိပ်မှ Controls ပြမည်
+if (!tmkPlayer.dataset.tmkTapReady) {
+  tmkPlayer.dataset.tmkTapReady = "true";
+
+  tmkPlayer.addEventListener("click", e => {
+    if (!tmkPlayer.classList.contains("open")) return;
+
+    // ခလုတ်နှိပ်ခြင်းကို Video နှိပ်ခြင်းအဖြစ် မယူပါ
+    if (e.target.closest("button, input, .tmk-player-controls")) return;
+
+    if (tmkPlayer.classList.contains("controls-hidden")) {
+      tmkShowControls();
+    } else {
+      clearTimeout(tmkPlayerTimer);
+
+      if (!tmkPlayerVideo.paused) {
+        tmkPlayer.classList.add("controls-hidden");
+      }
+    }
+  });
+}
+
+
 function tmkClosePlayer() {
   tmkPlayerVideo.pause();
   tmkPlayerVideo.removeAttribute("src");
