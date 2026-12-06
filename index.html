@@ -1359,25 +1359,162 @@ function renderFeed(inputVideos){
  setupAutoplay();
 }
 
+
 function setupVideoButtons() {
   $("feed").querySelectorAll("[data-play-toggle]").forEach(button => {
-    const video = button.closest(".video-card")?.querySelector("video");
-    if (!video) return;
+    const card = button.closest(".video-card");
+    const video = card?.querySelector("video[data-feed-video]");
+    if (!video || video.dataset.tmkControlsReady === "true") return;
 
+    video.dataset.tmkControlsReady = "true";
+
+    let holdTimer = null;
+    let seekTimer = null;
+    let indicatorTimer = null;
+    let seekDirection = 0;
+    let holdStarted = false;
+
+    // Seek indicator
+    let indicator = card.querySelector(".tmk-seek-indicator");
+
+    if (!indicator) {
+      indicator = document.createElement("div");
+      indicator.className = "tmk-seek-indicator";
+      indicator.textContent = "";
+      indicator.style.cssText = `
+        position:absolute;
+        left:50%;
+        top:50%;
+        transform:translate(-50%,-50%);
+        z-index:20;
+        display:none;
+        padding:12px 20px;
+        border-radius:12px;
+        background:rgba(0,0,0,.75);
+        color:white;
+        font-size:22px;
+        font-weight:bold;
+        pointer-events:none;
+      `;
+      card.style.position = "relative";
+      card.appendChild(indicator);
+    }
+
+    function showIndicator(text) {
+      clearTimeout(indicatorTimer);
+      indicator.textContent = text;
+      indicator.style.display = "block";
+    }
+
+    function hideIndicator() {
+      clearTimeout(indicatorTimer);
+      indicatorTimer = setTimeout(() => {
+        indicator.style.display = "none";
+      }, 250);
+    }
+
+    function toggleVideo() {
+      if (video.paused) {
+        audioUnlocked = true;
+        video.muted = false;
+        muteOthers(video);
+        video.dataset.userPaused = "false";
+
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+        video.dataset.userPaused = "true";
+      }
+
+      updatePlayButton(video);
+    }
+
+    // Center button: Play / Pause
     button.addEventListener("click", e => {
       e.preventDefault();
       e.stopPropagation();
+      toggleVideo();
+    });
 
-      audioUnlocked = true;
-      video.muted = false;
-      muteOthers(video);
-      video.dataset.userPaused = "false";
+    // Prevent video click from opening fullscreen player
+    video.addEventListener("click", e => {
+      e.preventDefault();
+      e.stopPropagation();
 
-      video.play().then(() => {
-        updatePlayButton(video);
-      }).catch(() => {
-        updatePlayButton(video);
-      });
+      if (holdStarted) {
+        holdStarted = false;
+        return;
+      }
+
+      const rect = video.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+
+      // Only center area controls Play / Pause
+      if (x >= 0.35 && x <= 0.65) {
+        toggleVideo();
+      }
+    });
+
+    function stopSeeking() {
+      clearTimeout(holdTimer);
+      clearInterval(seekTimer);
+
+      holdTimer = null;
+      seekTimer = null;
+
+      if (holdStarted) {
+        holdStarted = false;
+        video.dataset.userSeeking = "false";
+        hideIndicator();
+      }
+
+      seekDirection = 0;
+    }
+
+    // Hold left or right side to seek
+    video.addEventListener("pointerdown", e => {
+      if (e.button !== undefined && e.button !== 0) return;
+
+      const rect = video.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+
+      if (x >= 0.35 && x <= 0.65) return;
+
+      e.stopPropagation();
+
+      seekDirection = x < 0.35 ? -1 : 1;
+      holdStarted = false;
+
+      holdTimer = setTimeout(() => {
+        holdStarted = true;
+        video.dataset.userSeeking = "true";
+
+        showIndicator(
+          seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
+        );
+
+        seekTimer = setInterval(() => {
+          const duration = Number.isFinite(video.duration)
+            ? video.duration
+            : Infinity;
+
+          video.currentTime = Math.max(
+            0,
+            Math.min(
+              duration,
+              video.currentTime + seekDirection * 3.5
+            )
+          );
+
+          showIndicator(
+            seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
+          );
+        }, 350);
+      }, 250);
+    });
+
+    ["pointerup", "pointercancel", "pointerleave"].forEach(event => {
+      video.addEventListener(event, stopSeeking);
     });
 
     ["play", "pause", "ended"].forEach(event => {
@@ -1389,6 +1526,7 @@ function setupVideoButtons() {
     updatePlayButton(video);
   });
 }
+
 
 function updatePlayButton(video) {
   const card = video.closest(".video-card");
