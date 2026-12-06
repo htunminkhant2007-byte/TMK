@@ -1359,25 +1359,161 @@ function renderFeed(inputVideos){
  setupAutoplay();
 }
 
+
 function setupVideoButtons() {
   $("feed").querySelectorAll("[data-play-toggle]").forEach(button => {
-    const video = button.closest(".video-card")?.querySelector("video");
-    if (!video) return;
+    const card = button.closest(".video-card");
+    const video = card?.querySelector("video[data-feed-video]");
 
+    if (!video || video.dataset.tmkControlsReady === "true") return;
+
+    video.dataset.tmkControlsReady = "true";
+
+    let holdTimer = null;
+    let seekTimer = null;
+    let indicatorTimer = null;
+    let seekDirection = 0;
+    let holdStarted = false;
+    let pointerStartX = 0;
+    let pointerStartY = 0;
+
+    let indicator = card.querySelector(".tmk-seek-indicator");
+
+    if (!indicator) {
+      indicator = document.createElement("div");
+      indicator.className = "tmk-seek-indicator";
+      indicator.style.cssText = `
+        position:absolute;
+        left:50%;
+        top:50%;
+        transform:translate(-50%,-50%);
+        z-index:20;
+        display:none;
+        padding:12px 20px;
+        border-radius:12px;
+        background:rgba(0,0,0,.75);
+        color:white;
+        font-size:22px;
+        font-weight:bold;
+        pointer-events:none;
+      `;
+      card.style.position = "relative";
+      card.appendChild(indicator);
+    }
+
+    function showIndicator(text) {
+      clearTimeout(indicatorTimer);
+      indicator.textContent = text;
+      indicator.style.display = "block";
+    }
+
+    function hideIndicator() {
+      clearTimeout(indicatorTimer);
+      indicatorTimer = setTimeout(() => {
+        indicator.style.display = "none";
+      }, 250);
+    }
+
+    function toggleVideo() {
+      if (video.paused) {
+        audioUnlocked = true;
+        video.muted = false;
+        muteOthers(video);
+        video.dataset.userPaused = "false";
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+        video.dataset.userPaused = "true";
+      }
+
+      updatePlayButton(video);
+    }
+
+    // Center button: Play / Pause
     button.addEventListener("click", e => {
       e.preventDefault();
       e.stopPropagation();
+      toggleVideo();
+    });
 
-      audioUnlocked = true;
-      video.muted = false;
-      muteOthers(video);
-      video.dataset.userPaused = "false";
+    function stopSeeking() {
+      clearTimeout(holdTimer);
+      clearInterval(seekTimer);
 
-      video.play().then(() => {
-        updatePlayButton(video);
-      }).catch(() => {
-        updatePlayButton(video);
-      });
+      holdTimer = null;
+      seekTimer = null;
+
+      if (holdStarted) {
+        holdStarted = false;
+        video.dataset.userSeeking = "false";
+        hideIndicator();
+      }
+
+      seekDirection = 0;
+    }
+
+    // Hold left or right side to seek
+    video.addEventListener("pointerdown", e => {
+      if (e.button !== undefined && e.button !== 0) return;
+
+      const rect = video.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+
+      pointerStartX = e.clientX;
+      pointerStartY = e.clientY;
+
+      if (x >= 0.35 && x <= 0.65) return;
+
+      seekDirection = x < 0.35 ? -1 : 1;
+      holdStarted = false;
+
+      holdTimer = setTimeout(() => {
+        holdStarted = true;
+        video.dataset.userSeeking = "true";
+
+        showIndicator(
+          seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
+        );
+
+        seekTimer = setInterval(() => {
+          const duration = Number.isFinite(video.duration)
+            ? video.duration
+            : Infinity;
+
+          video.currentTime = Math.max(
+            0,
+            Math.min(duration, video.currentTime + seekDirection * 3.5)
+          );
+
+          showIndicator(
+            seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
+          );
+        }, 350);
+      }, 250);
+    });
+
+    video.addEventListener("pointermove", e => {
+      if (holdTimer && !holdStarted) {
+        const moved = Math.abs(e.clientX - pointerStartX) +
+          Math.abs(e.clientY - pointerStartY);
+
+        if (moved > 12) {
+          stopSeeking();
+        }
+      }
+    });
+
+    ["pointerup", "pointercancel", "pointerleave"].forEach(event => {
+      video.addEventListener(event, stopSeeking);
+    });
+
+    // Video click bubbles to feed and opens Full Screen Player
+    video.addEventListener("click", e => {
+      if (holdStarted) {
+        e.preventDefault();
+        e.stopPropagation();
+        holdStarted = false;
+      }
     });
 
     ["play", "pause", "ended"].forEach(event => {
@@ -1561,12 +1697,15 @@ function muteOthers(active){
  });
 }
 
+
 function setupAutoplay() {
   if (feedObserver) {
     feedObserver.disconnect();
+    feedObserver = null;
   }
 
   const feed = $("feed");
+  if (!feed) return;
 
   const videos = Array.from(
     feed.querySelectorAll("video[data-feed-video]")
@@ -1575,11 +1714,10 @@ function setupAutoplay() {
   if (!videos.length) return;
 
   videos.forEach(video => {
-    video.preload = "none";
-
     if (!video.dataset.userPaused) {
       video.dataset.userPaused = "false";
     }
+    video.preload = "none";
   });
 
   let scheduled = false;
@@ -1588,14 +1726,21 @@ function setupAutoplay() {
     const activeIndex = videos.indexOf(activeVideo);
 
     videos.forEach((video, index) => {
-      if (index === activeIndex) {
-        video.preload = "auto";
-      } else if (index === activeIndex + 1) {
-        video.preload = "auto";
+      let mode = "none";
+
+      if (index === activeIndex ||
+          index === activeIndex + 1) {
+        mode = "auto";
       } else if (index === activeIndex - 1) {
-        video.preload = "metadata";
-      } else {
-        video.preload = "none";
+        mode = "metadata";
+      }
+
+      if (video.preload !== mode) {
+        video.preload = mode;
+
+        if (mode === "auto" && video.readyState === 0) {
+          video.load();
+        }
       }
     });
   }
@@ -1603,52 +1748,45 @@ function setupAutoplay() {
   function chooseActiveVideo() {
     scheduled = false;
 
-    if (tmkPlayer.classList.contains("open")) {
-      return;
-    }
+    if (tmkPlayer.classList.contains("open")) return;
 
     const feedRect = feed.getBoundingClientRect();
+    const feedCenter = (feedRect.top + feedRect.bottom) / 2;
 
     let bestVideo = null;
-    let bestRatio = 0;
+    let bestDistance = Infinity;
 
     videos.forEach(video => {
       const rect = video.getBoundingClientRect();
 
-      const visibleTop = Math.max(
-        rect.top,
-        feedRect.top
-      );
+      const visibleTop = Math.max(rect.top, feedRect.top);
+      const visibleBottom = Math.min(rect.bottom, feedRect.bottom);
+      const visibleHeight = Math.max(0, visibleBottom - visibleTop);
 
-      const visibleBottom = Math.min(
-        rect.bottom,
-        feedRect.bottom
-      );
-
-      const visibleHeight = Math.max(
-        0,
-        visibleBottom - visibleTop
-      );
-
-      const ratio =
+      const visibleRatio =
         visibleHeight / Math.max(1, rect.height);
 
-      if (ratio > bestRatio) {
-        bestRatio = ratio;
+      if (visibleRatio < 0.25) return;
+
+      const videoCenter = (rect.top + rect.bottom) / 2;
+      const distance = Math.abs(videoCenter - feedCenter);
+
+      if (distance < bestDistance) {
+        bestDistance = distance;
         bestVideo = video;
       }
     });
 
-    if (!bestVideo || bestRatio < 0.35) {
+    if (!bestVideo) {
       videos.forEach(video => {
         video.pause();
         video.muted = true;
         updatePlayButton(video);
       });
-
       return;
     }
 
+    // အခြား Video အားလုံးကို ရပ်ပြီး အသံပိတ်မည်
     videos.forEach(video => {
       if (video !== bestVideo) {
         video.pause();
@@ -1657,33 +1795,59 @@ function setupAutoplay() {
       }
     });
 
+    // လက်ရှိနှင့် နောက် Video ကို ကြိုတင်ပြင်ဆင်မည်
     updatePreload(bestVideo);
 
-    if (bestVideo.dataset.userPaused !== "true") {
-      bestVideo.muted = true;
+    // အသုံးပြုသူကိုယ်တိုင် Pause လုပ်ထားလျှင် ပြန်မဖွင့်ပါ
+    if (bestVideo.dataset.userPaused === "true") {
+      return;
+    }
 
-      if (bestVideo.paused) {
-        bestVideo.play().catch(() => {});
-      }
+    bestVideo.muted = true;
+
+    if (bestVideo.paused) {
+      bestVideo.play().catch(() => {});
     }
   }
 
-  feedObserver = new IntersectionObserver(() => {
-    if (!scheduled) {
-      scheduled = true;
+  function scheduleUpdate() {
+    if (scheduled) return;
 
-      requestAnimationFrame(chooseActiveVideo);
+    scheduled = true;
+    requestAnimationFrame(chooseActiveVideo);
+  }
+
+  feedObserver = new IntersectionObserver(
+    scheduleUpdate,
+    {
+      root: feed,
+      threshold: [0, 0.25, 0.5, 0.75, 1]
     }
-  }, {
-    threshold: [0, 0.25, 0.5, 0.65, 0.8, 1]
-  });
+  );
 
   videos.forEach(video => {
     feedObserver.observe(video);
   });
 
+  // Scroll လုပ်တိုင်း အနီးဆုံး Video ကို ရွေးမည်
+  if (feed._tmkAutoplayScrollHandler) {
+    feed.removeEventListener(
+      "scroll",
+      feed._tmkAutoplayScrollHandler
+    );
+  }
+
+  feed._tmkAutoplayScrollHandler = scheduleUpdate;
+
+  feed.addEventListener(
+    "scroll",
+    scheduleUpdate,
+    { passive: true }
+  );
+
   requestAnimationFrame(chooseActiveVideo);
 }
+
 
 /* HOME FEED TABS */
 
@@ -2787,22 +2951,24 @@ tmkSetupGesture($("tmkBrightnessArea"),"brightness");
 tmkSetupGesture($("tmkVolumeArea"),"volume");
 
 
-/* CLICK VIDEO CARD TO OPEN PLAYER */
+/* CLICK ANYWHERE ON VIDEO TO OPEN FULL SCREEN PLAYER */
 
-$("feed").addEventListener("click",e=>{
- const card=e.target.closest(".video-card");
+$("feed").addEventListener("click", e => {
+  const card = e.target.closest(".video-card");
 
- if(!card || e.target.closest("button"))return;
+  if (!card) return;
 
- const video=card.querySelector("video");
+  if (e.target.closest("button, a, input, textarea")) return;
 
- if(!video)return;
+  const video = card.querySelector("video[data-feed-video]");
 
- const title =
-  card.querySelector(".video-info strong")?.textContent ||
-  "TMK VIDEO";
+  if (!video) return;
 
- tmkOpenPlayer(video,title);
+  const title =
+    card.querySelector(".video-info strong")?.textContent ||
+    "TMK VIDEO";
+
+  tmkOpenPlayer(video, title);
 });
 
 console.log("TMK Full Screen Player Ready");
