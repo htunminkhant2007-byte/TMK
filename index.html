@@ -1364,6 +1364,7 @@ function setupVideoButtons() {
   $("feed").querySelectorAll("[data-play-toggle]").forEach(button => {
     const card = button.closest(".video-card");
     const video = card?.querySelector("video[data-feed-video]");
+
     if (!video || video.dataset.tmkControlsReady === "true") return;
 
     video.dataset.tmkControlsReady = "true";
@@ -1373,14 +1374,14 @@ function setupVideoButtons() {
     let indicatorTimer = null;
     let seekDirection = 0;
     let holdStarted = false;
+    let pointerStartX = 0;
+    let pointerStartY = 0;
 
-    // Seek indicator
     let indicator = card.querySelector(".tmk-seek-indicator");
 
     if (!indicator) {
       indicator = document.createElement("div");
       indicator.className = "tmk-seek-indicator";
-      indicator.textContent = "";
       indicator.style.cssText = `
         position:absolute;
         left:50%;
@@ -1419,7 +1420,6 @@ function setupVideoButtons() {
         video.muted = false;
         muteOthers(video);
         video.dataset.userPaused = "false";
-
         video.play().catch(() => {});
       } else {
         video.pause();
@@ -1432,27 +1432,8 @@ function setupVideoButtons() {
     // Center button: Play / Pause
     button.addEventListener("click", e => {
       e.preventDefault();
-      
-      toggleVideo();
-    });
-
-    // Prevent video click from opening fullscreen player
-    video.addEventListener("click", e => {
-      e.preventDefault();
       e.stopPropagation();
-
-      if (holdStarted) {
-        holdStarted = false;
-        return;
-      }
-
-      const rect = video.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
-
-      // Only center area controls Play / Pause
-      if (x >= 0.35 && x <= 0.65) {
-        toggleVideo();
-      }
+      toggleVideo();
     });
 
     function stopSeeking() {
@@ -1478,9 +1459,10 @@ function setupVideoButtons() {
       const rect = video.getBoundingClientRect();
       const x = (e.clientX - rect.left) / rect.width;
 
-      if (x >= 0.35 && x <= 0.65) return;
+      pointerStartX = e.clientX;
+      pointerStartY = e.clientY;
 
-      e.stopPropagation();
+      if (x >= 0.35 && x <= 0.65) return;
 
       seekDirection = x < 0.35 ? -1 : 1;
       holdStarted = false;
@@ -1500,10 +1482,7 @@ function setupVideoButtons() {
 
           video.currentTime = Math.max(
             0,
-            Math.min(
-              duration,
-              video.currentTime + seekDirection * 3.5
-            )
+            Math.min(duration, video.currentTime + seekDirection * 3.5)
           );
 
           showIndicator(
@@ -1513,8 +1492,28 @@ function setupVideoButtons() {
       }, 250);
     });
 
+    video.addEventListener("pointermove", e => {
+      if (holdTimer && !holdStarted) {
+        const moved = Math.abs(e.clientX - pointerStartX) +
+          Math.abs(e.clientY - pointerStartY);
+
+        if (moved > 12) {
+          stopSeeking();
+        }
+      }
+    });
+
     ["pointerup", "pointercancel", "pointerleave"].forEach(event => {
       video.addEventListener(event, stopSeeking);
+    });
+
+    // Video click bubbles to feed and opens Full Screen Player
+    video.addEventListener("click", e => {
+      if (holdStarted) {
+        e.preventDefault();
+        e.stopPropagation();
+        holdStarted = false;
+      }
     });
 
     ["play", "pause", "ended"].forEach(event => {
@@ -1526,7 +1525,6 @@ function setupVideoButtons() {
     updatePlayButton(video);
   });
 }
-
 
 function updatePlayButton(video) {
   const card = video.closest(".video-card");
