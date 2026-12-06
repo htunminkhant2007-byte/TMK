@@ -1626,15 +1626,24 @@ function setupVideoButtons() {
       video.addEventListener(event, finishSeeking);
     });
 
-    // A normal tap still opens Full Screen Player.
-    // A drag only seeks and does not open the player.
-    video.addEventListener("click", e => {
-      if (suppressNextClick) {
-        e.preventDefault();
-        e.stopPropagation();
-        suppressNextClick = false;
-      }
-    });
+    
+// A normal tap opens Full Screen Player.
+// A drag only seeks and does not open the player.
+video.addEventListener("click", e => {
+  if (suppressNextClick) {
+    e.preventDefault();
+    e.stopPropagation();
+    suppressNextClick = false;
+    return;
+  }
+
+  const title =
+    card.querySelector(".video-info p")?.textContent?.trim()
+    || "TMK VIDEO";
+
+  tmkOpenPlayer(video, title);
+});
+
 
     ["play", "pause", "ended", "timeupdate", "loadedmetadata"].forEach(event => {
       video.addEventListener(event, () => {
