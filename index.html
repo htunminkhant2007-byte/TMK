@@ -1853,39 +1853,100 @@ async function uploadLargeVideoToB2(file, title, caption) {
       throw Error("Video Part အရေအတွက် မကိုက်ညီပါ။");
     }
 
-    const hashes = [];
-    let uploaded = 0;
+    // Part တစ်ခုချင်းစီ၏ Upload Progress
+    const hashes = new Array(partCount);
+    const progress = new Array(partCount).fill(0);
 
-    for (let i = 0; i < partCount; i++) {
-      const partNumber = i + 1;
-      const start = i * partSize;
-      const end = Math.min(start + partSize, file.size);
-      const chunk = file.slice(start, end);
+    let nextIndex = 0;
+    let completedParts = 0;
+    let uploadError = null;
 
-      const sha1 = await sha1Hex(chunk);
+    function updateTotalProgress() {
+      const uploadedBytes = progress.reduce(
+        (total, value) => total + value,
+        0
+      );
+
+      const percent = Math.min(
+        99,
+        Math.round(uploadedBytes / file.size * 100)
+      );
+
+      $("fileProgressBar").style.width = percent + "%";
 
       setUploadStatus(
-        "Cloudflare Part " + partNumber + "/" + partCount
+        "Cloudflare Upload " +
+        percent + "% (" +
+        completedParts + "/" + partCount +
+        " Parts)"
       );
+    }
 
-      await uploadB2Part(
-        fileId,
-        partNumber,
-        sha1,
-        chunk,
-        loaded => {
-          const percent = Math.min(
-            99,
-            Math.round((uploaded + loaded) / file.size * 100)
+    // Worker တစ်ခုစီက Part တစ်ခုစီ Upload လုပ်မည်
+    async function uploadWorker() {
+      while (!uploadError) {
+        const index = nextIndex++;
+
+        if (index >= partCount) return;
+
+        const partNumber = index + 1;
+        const start = index * partSize;
+        const end = Math.min(start + partSize, file.size);
+        const chunk = file.slice(start, end);
+
+        try {
+          setUploadStatus(
+            "Part " + partNumber + "/" + partCount +
+            " ပြင်ဆင်နေပါတယ်..."
           );
 
-          $("fileProgressBar").style.width = percent + "%";
-          setUploadStatus("Cloudflare Upload " + percent + "%");
-        }
-      );
+          const sha1 = await sha1Hex(chunk);
 
-      uploaded += chunk.size;
-      hashes.push(sha1);
+          hashes[index] = sha1;
+
+          await uploadB2Part(
+            fileId,
+            partNumber,
+            sha1,
+            chunk,
+            loaded => {
+              progress[index] = Math.min(
+                loaded,
+                chunk.size
+              );
+
+              updateTotalProgress();
+            }
+          );
+
+          progress[index] = chunk.size;
+          completedParts++;
+
+          updateTotalProgress();
+
+        } catch (error) {
+          uploadError = error;
+          return;
+        }
+      }
+    }
+
+    // အများဆုံး Part 3 ခု တစ်ပြိုင်နက် Upload လုပ်မည်
+    const workerCount = Math.min(3, partCount);
+
+    setUploadStatus(
+      workerCount + " Parts တစ်ပြိုင်နက် Upload လုပ်နေပါတယ်..."
+    );
+
+    await Promise.all(
+      Array.from(
+        { length: workerCount },
+        () => uploadWorker()
+      )
+    );
+
+    if (uploadError) {
+      throw uploadError;
     }
 
     setUploadStatus("B2 ထဲ သိမ်းဆည်းနေပါတယ်...");
