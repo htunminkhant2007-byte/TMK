@@ -1369,48 +1369,127 @@ function setupVideoButtons() {
 
     video.dataset.tmkControlsReady = "true";
 
-    let holdTimer = null;
-    let seekTimer = null;
-    let indicatorTimer = null;
-    let seekDirection = 0;
-    let holdStarted = false;
+    let isScrubbing = false;
+    let pointerDown = false;
     let pointerStartX = 0;
     let pointerStartY = 0;
+    let suppressNextClick = false;
+    let hideTimer = null;
 
-    let indicator = card.querySelector(".tmk-seek-indicator");
+    // Seek Bar Overlay
+    let seekUI = card.querySelector(".tmk-center-seek");
 
-    if (!indicator) {
-      indicator = document.createElement("div");
-      indicator.className = "tmk-seek-indicator";
-      indicator.style.cssText = `
+    if (!seekUI) {
+      seekUI = document.createElement("div");
+      seekUI.className = "tmk-center-seek";
+
+      seekUI.style.cssText = `
         position:absolute;
         left:50%;
         top:50%;
         transform:translate(-50%,-50%);
-        z-index:20;
+        width:76%;
+        max-width:360px;
+        z-index:25;
         display:none;
-        padding:12px 20px;
-        border-radius:12px;
-        background:rgba(0,0,0,.75);
-        color:white;
-        font-size:22px;
-        font-weight:bold;
         pointer-events:none;
+        padding:14px 16px;
+        border-radius:14px;
+        background:rgba(0,0,0,.78);
+        color:white;
+        box-sizing:border-box;
       `;
+
+      seekUI.innerHTML = `
+        <div class="tmk-seek-time"
+          style="
+            display:flex;
+            justify-content:space-between;
+            font-size:12px;
+            margin-bottom:9px;
+            color:white;
+          ">
+          <span class="tmk-current-time">00:00</span>
+          <span class="tmk-total-time">00:00</span>
+        </div>
+
+        <div class="tmk-seek-track"
+          style="
+            width:100%;
+            height:6px;
+            background:rgba(255,255,255,.35);
+            border-radius:20px;
+            position:relative;
+          ">
+          <div class="tmk-seek-fill"
+            style="
+              width:0%;
+              height:100%;
+              background:#28e0c0;
+              border-radius:20px;
+              position:relative;
+            ">
+            <div style="
+              position:absolute;
+              right:-6px;
+              top:50%;
+              transform:translateY(-50%);
+              width:12px;
+              height:12px;
+              border-radius:50%;
+              background:white;
+              box-shadow:0 0 5px rgba(0,0,0,.5);
+            "></div>
+          </div>
+        </div>
+      `;
+
       card.style.position = "relative";
-      card.appendChild(indicator);
+      card.appendChild(seekUI);
     }
 
-    function showIndicator(text) {
-      clearTimeout(indicatorTimer);
-      indicator.textContent = text;
-      indicator.style.display = "block";
+    const fill = seekUI.querySelector(".tmk-seek-fill");
+    const currentLabel = seekUI.querySelector(".tmk-current-time");
+    const totalLabel = seekUI.querySelector(".tmk-total-time");
+
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds)) return "00:00";
+
+      seconds = Math.max(0, Math.floor(seconds));
+
+      const minutes = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+
+      return String(minutes).padStart(2, "0") + ":" +
+        String(secs).padStart(2, "0");
     }
 
-    function hideIndicator() {
-      clearTimeout(indicatorTimer);
-      indicatorTimer = setTimeout(() => {
-        indicator.style.display = "none";
+    function updateSeekUI() {
+      const duration = video.duration;
+      const current = video.currentTime || 0;
+
+      const percent = Number.isFinite(duration) && duration > 0
+        ? Math.max(0, Math.min(100, current / duration * 100))
+        : 0;
+
+      fill.style.width = percent + "%";
+      currentLabel.textContent = formatTime(current);
+      totalLabel.textContent = formatTime(duration);
+    }
+
+    function showSeekUI() {
+      clearTimeout(hideTimer);
+      seekUI.style.display = "block";
+      updateSeekUI();
+    }
+
+    function hideSeekUI() {
+      clearTimeout(hideTimer);
+
+      hideTimer = setTimeout(() => {
+        if (!pointerDown) {
+          seekUI.style.display = "none";
+        }
       }, 250);
     }
 
@@ -1429,102 +1508,108 @@ function setupVideoButtons() {
       updatePlayButton(video);
     }
 
-    // Center button: Play / Pause
+    // Center Play / Pause Button
     button.addEventListener("click", e => {
       e.preventDefault();
       e.stopPropagation();
       toggleVideo();
     });
 
-    function stopSeeking() {
-      clearTimeout(holdTimer);
-      clearInterval(seekTimer);
-
-      holdTimer = null;
-      seekTimer = null;
-
-      if (holdStarted) {
-        holdStarted = false;
-        video.dataset.userSeeking = "false";
-        hideIndicator();
-      }
-
-      seekDirection = 0;
-    }
-
-    // Hold left or right side to seek
+    // Finger down: show hidden seek bar
     video.addEventListener("pointerdown", e => {
       if (e.button !== undefined && e.button !== 0) return;
 
-      const rect = video.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        return;
+      }
+
+      pointerDown = true;
+      isScrubbing = false;
+      suppressNextClick = false;
 
       pointerStartX = e.clientX;
       pointerStartY = e.clientY;
 
-      if (x >= 0.35 && x <= 0.65) return;
-
-      seekDirection = x < 0.35 ? -1 : 1;
-      holdStarted = false;
-
-      holdTimer = setTimeout(() => {
-        holdStarted = true;
-        video.dataset.userSeeking = "true";
-
-        showIndicator(
-          seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
-        );
-
-        seekTimer = setInterval(() => {
-          const duration = Number.isFinite(video.duration)
-            ? video.duration
-            : Infinity;
-
-          video.currentTime = Math.max(
-            0,
-            Math.min(duration, video.currentTime + seekDirection * 3.5)
-          );
-
-          showIndicator(
-            seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
-          );
-        }, 350);
-      }, 250);
+      showSeekUI();
     });
 
+    // Drag left / right to move video time
     video.addEventListener("pointermove", e => {
-      if (holdTimer && !holdStarted) {
-        const moved = Math.abs(e.clientX - pointerStartX) +
-          Math.abs(e.clientY - pointerStartY);
+      if (!pointerDown) return;
 
-        if (moved > 12) {
-          stopSeeking();
+      const movedX = Math.abs(e.clientX - pointerStartX);
+      const movedY = Math.abs(e.clientY - pointerStartY);
+
+      if (!isScrubbing && (movedX > 8 || movedY > 8)) {
+        if (movedX > movedY) {
+          isScrubbing = true;
+          suppressNextClick = true;
+          video.dataset.userSeeking = "true";
+        } else {
+          pointerDown = false;
+          hideSeekUI();
+          return;
         }
       }
+
+      if (!isScrubbing) return;
+
+      const rect = video.getBoundingClientRect();
+
+      if (!rect.width) return;
+
+      const position = Math.max(
+        0,
+        Math.min(1, (e.clientX - rect.left) / rect.width)
+      );
+
+      video.currentTime = position * video.duration;
+
+      updateSeekUI();
     });
+
+    function finishSeeking() {
+      if (!pointerDown) return;
+
+      pointerDown = false;
+
+      if (isScrubbing) {
+        video.dataset.userSeeking = "false";
+      }
+
+      isScrubbing = false;
+
+      hideSeekUI();
+    }
 
     ["pointerup", "pointercancel", "pointerleave"].forEach(event => {
-      video.addEventListener(event, stopSeeking);
+      video.addEventListener(event, finishSeeking);
     });
 
-    // Video click bubbles to feed and opens Full Screen Player
+    // A normal tap still opens Full Screen Player.
+    // A drag only seeks and does not open the player.
     video.addEventListener("click", e => {
-      if (holdStarted) {
+      if (suppressNextClick) {
         e.preventDefault();
         e.stopPropagation();
-        holdStarted = false;
+        suppressNextClick = false;
       }
     });
 
-    ["play", "pause", "ended"].forEach(event => {
+    ["play", "pause", "ended", "timeupdate", "loadedmetadata"].forEach(event => {
       video.addEventListener(event, () => {
         updatePlayButton(video);
+
+        if (seekUI.style.display !== "none") {
+          updateSeekUI();
+        }
       });
     });
 
     updatePlayButton(video);
   });
 }
+
 
 function updatePlayButton(video) {
   const card = video.closest(".video-card");
