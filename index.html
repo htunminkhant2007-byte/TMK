@@ -2953,22 +2953,24 @@ tmkSetupGesture($("tmkBrightnessArea"),"brightness");
 tmkSetupGesture($("tmkVolumeArea"),"volume");
 
 
-/* CLICK VIDEO CARD TO OPEN PLAYER */
+/* CLICK ANYWHERE ON VIDEO TO OPEN FULL SCREEN PLAYER */
 
-$("feed").addEventListener("click",e=>{
- const card=e.target.closest(".video-card");
+$("feed").addEventListener("click", e => {
+  const card = e.target.closest(".video-card");
 
- if(!card || e.target.closest("button"))return;
+  if (!card) return;
 
- const video=card.querySelector("video");
+  if (e.target.closest("button, a, input, textarea")) return;
 
- if(!video)return;
+  const video = card.querySelector("video[data-feed-video]");
 
- const title =
-  card.querySelector(".video-info strong")?.textContent ||
-  "TMK VIDEO";
+  if (!video) return;
 
- tmkOpenPlayer(video,title);
+  const title =
+    card.querySelector(".video-info strong")?.textContent ||
+    "TMK VIDEO";
+
+  tmkOpenPlayer(video, title);
 });
 
 console.log("TMK Full Screen Player Ready");
