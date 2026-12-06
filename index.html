@@ -1561,47 +1561,131 @@ function muteOthers(active){
  });
 }
 
-function setupAutoplay(){
- if(feedObserver)feedObserver.disconnect();
- if(!("IntersectionObserver" in window))return;
 
- feedObserver=new IntersectionObserver(entries=>{
-  entries.forEach(entry=>{
-   const video=entry.target;
+function setupAutoplay() {
+  if (feedObserver) {
+    feedObserver.disconnect();
+  }
 
-   if(entry.isIntersecting && entry.intersectionRatio>=.65){
+  const feed = $("feed");
 
-    document.querySelectorAll("#feed video").forEach(other=>{
-     if(other!==video){
-      other.pause();
-      other.muted=true;
-      other.dataset.userPaused="false";
-      updatePlayButton(other);
-     }
+  const videos = Array.from(
+    feed.querySelectorAll("video[data-feed-video]")
+  );
+
+  if (!videos.length) return;
+
+  videos.forEach(video => {
+    video.preload = "none";
+
+    if (!video.dataset.userPaused) {
+      video.dataset.userPaused = "false";
+    }
+  });
+
+  let scheduled = false;
+
+  function updatePreload(activeVideo) {
+    const activeIndex = videos.indexOf(activeVideo);
+
+    videos.forEach((video, index) => {
+      if (index === activeIndex) {
+        video.preload = "auto";
+      } else if (index === activeIndex + 1) {
+        video.preload = "auto";
+      } else if (index === activeIndex - 1) {
+        video.preload = "metadata";
+      } else {
+        video.preload = "none";
+      }
     });
+  }
 
-    if(video.dataset.userPaused!=="true"){
-     video.muted=false;
-     video.volume=1;
+  function chooseActiveVideo() {
+    scheduled = false;
 
-     video.play().catch(error=>{
-      console.log("Autoplay with sound blocked:",error);
-      updatePlayButton(video);
-     });
+    if (tmkPlayer.classList.contains("open")) {
+      return;
     }
 
-   }else{
-    video.pause();
-    video.muted=true;
-    updatePlayButton(video);
-   }
-  });
- },{threshold:[0,.65,.9]});
+    const feedRect = feed.getBoundingClientRect();
 
- document.querySelectorAll("#feed video[data-feed-video]").forEach(v=>{
-  feedObserver.observe(v);
- });
+    let bestVideo = null;
+    let bestRatio = 0;
+
+    videos.forEach(video => {
+      const rect = video.getBoundingClientRect();
+
+      const visibleTop = Math.max(
+        rect.top,
+        feedRect.top
+      );
+
+      const visibleBottom = Math.min(
+        rect.bottom,
+        feedRect.bottom
+      );
+
+      const visibleHeight = Math.max(
+        0,
+        visibleBottom - visibleTop
+      );
+
+      const ratio =
+        visibleHeight / Math.max(1, rect.height);
+
+      if (ratio > bestRatio) {
+        bestRatio = ratio;
+        bestVideo = video;
+      }
+    });
+
+    if (!bestVideo || bestRatio < 0.35) {
+      videos.forEach(video => {
+        video.pause();
+        video.muted = true;
+        updatePlayButton(video);
+      });
+
+      return;
+    }
+
+    videos.forEach(video => {
+      if (video !== bestVideo) {
+        video.pause();
+        video.muted = true;
+        updatePlayButton(video);
+      }
+    });
+
+    updatePreload(bestVideo);
+
+    if (bestVideo.dataset.userPaused !== "true") {
+      bestVideo.muted = true;
+
+      if (bestVideo.paused) {
+        bestVideo.play().catch(() => {});
+      }
+    }
+  }
+
+  feedObserver = new IntersectionObserver(() => {
+    if (!scheduled) {
+      scheduled = true;
+
+      requestAnimationFrame(chooseActiveVideo);
+    }
+  }, {
+    threshold: [0, 0.25, 0.5, 0.65, 0.8, 1]
+  });
+
+  videos.forEach(video => {
+    feedObserver.observe(video);
+  });
+
+  requestAnimationFrame(chooseActiveVideo);
 }
+
 
 /* HOME FEED TABS */
 
