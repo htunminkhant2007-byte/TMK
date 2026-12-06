@@ -1282,7 +1282,7 @@ function renderFeed(inputVideos){
     encodeURIComponent(v.youtubeId)+
     '?playsinline=1&mute=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>'
    :'<video data-feed-video src="'+videoUrl+
-    '" playsinline loop preload="metadata" muted></video>'+
+    '" playsinline loop preload="none" muted></video>'+
     '<button class="video-play-toggle hidden" data-play-toggle="'+id+'">▶</button>';
 
   return `
@@ -1561,46 +1561,128 @@ function muteOthers(active){
  });
 }
 
-function setupAutoplay(){
- if(feedObserver)feedObserver.disconnect();
- if(!("IntersectionObserver" in window))return;
+function setupAutoplay() {
+  if (feedObserver) {
+    feedObserver.disconnect();
+  }
 
- feedObserver=new IntersectionObserver(entries=>{
-  entries.forEach(entry=>{
-   const video=entry.target;
+  const feed = $("feed");
 
-   if(entry.isIntersecting && entry.intersectionRatio>=.65){
+  const videos = Array.from(
+    feed.querySelectorAll("video[data-feed-video]")
+  );
 
-    document.querySelectorAll("#feed video").forEach(other=>{
-     if(other!==video){
-      other.pause();
-      other.muted=true;
-      other.dataset.userPaused="false";
-      updatePlayButton(other);
-     }
+  if (!videos.length) return;
+
+  videos.forEach(video => {
+    video.preload = "none";
+
+    if (!video.dataset.userPaused) {
+      video.dataset.userPaused = "false";
+    }
+  });
+
+  let scheduled = false;
+
+  function updatePreload(activeVideo) {
+    const activeIndex = videos.indexOf(activeVideo);
+
+    videos.forEach((video, index) => {
+      if (index === activeIndex) {
+        video.preload = "auto";
+      } else if (index === activeIndex + 1) {
+        video.preload = "auto";
+      } else if (index === activeIndex - 1) {
+        video.preload = "metadata";
+      } else {
+        video.preload = "none";
+      }
     });
+  }
 
-    if(video.dataset.userPaused!=="true"){
-     video.muted=false;
-     video.volume=1;
+  function chooseActiveVideo() {
+    scheduled = false;
 
-     video.play().catch(error=>{
-      console.log("Autoplay with sound blocked:",error);
-      updatePlayButton(video);
-     });
+    if (tmkPlayer.classList.contains("open")) {
+      return;
     }
 
-   }else{
-    video.pause();
-    video.muted=true;
-    updatePlayButton(video);
-   }
-  });
- },{threshold:[0,.65,.9]});
+    const feedRect = feed.getBoundingClientRect();
 
- document.querySelectorAll("#feed video[data-feed-video]").forEach(v=>{
-  feedObserver.observe(v);
- });
+    let bestVideo = null;
+    let bestRatio = 0;
+
+    videos.forEach(video => {
+      const rect = video.getBoundingClientRect();
+
+      const visibleTop = Math.max(
+        rect.top,
+        feedRect.top
+      );
+
+      const visibleBottom = Math.min(
+        rect.bottom,
+        feedRect.bottom
+      );
+
+      const visibleHeight = Math.max(
+        0,
+        visibleBottom - visibleTop
+      );
+
+      const ratio =
+        visibleHeight / Math.max(1, rect.height);
+
+      if (ratio > bestRatio) {
+        bestRatio = ratio;
+        bestVideo = video;
+      }
+    });
+
+    if (!bestVideo || bestRatio < 0.35) {
+      videos.forEach(video => {
+        video.pause();
+        video.muted = true;
+        updatePlayButton(video);
+      });
+
+      return;
+    }
+
+    videos.forEach(video => {
+      if (video !== bestVideo) {
+        video.pause();
+        video.muted = true;
+        updatePlayButton(video);
+      }
+    });
+
+    updatePreload(bestVideo);
+
+    if (bestVideo.dataset.userPaused !== "true") {
+      bestVideo.muted = true;
+
+      if (bestVideo.paused) {
+        bestVideo.play().catch(() => {});
+      }
+    }
+  }
+
+  feedObserver = new IntersectionObserver(() => {
+    if (!scheduled) {
+      scheduled = true;
+
+      requestAnimationFrame(chooseActiveVideo);
+    }
+  }, {
+    threshold: [0, 0.25, 0.5, 0.65, 0.8, 1]
+  });
+
+  videos.forEach(video => {
+    feedObserver.observe(video);
+  });
+
+  requestAnimationFrame(chooseActiveVideo);
 }
 
 /* HOME FEED TABS */
@@ -1853,39 +1935,100 @@ async function uploadLargeVideoToB2(file, title, caption) {
       throw Error("Video Part အရေအတွက် မကိုက်ညီပါ။");
     }
 
-    const hashes = [];
-    let uploaded = 0;
+    // Part တစ်ခုချင်းစီ၏ Upload Progress
+    const hashes = new Array(partCount);
+    const progress = new Array(partCount).fill(0);
 
-    for (let i = 0; i < partCount; i++) {
-      const partNumber = i + 1;
-      const start = i * partSize;
-      const end = Math.min(start + partSize, file.size);
-      const chunk = file.slice(start, end);
+    let nextIndex = 0;
+    let completedParts = 0;
+    let uploadError = null;
 
-      const sha1 = await sha1Hex(chunk);
+    function updateTotalProgress() {
+      const uploadedBytes = progress.reduce(
+        (total, value) => total + value,
+        0
+      );
+
+      const percent = Math.min(
+        99,
+        Math.round(uploadedBytes / file.size * 100)
+      );
+
+      $("fileProgressBar").style.width = percent + "%";
 
       setUploadStatus(
-        "Cloudflare Part " + partNumber + "/" + partCount
+        "Cloudflare Upload " +
+        percent + "% (" +
+        completedParts + "/" + partCount +
+        " Parts)"
       );
+    }
 
-      await uploadB2Part(
-        fileId,
-        partNumber,
-        sha1,
-        chunk,
-        loaded => {
-          const percent = Math.min(
-            99,
-            Math.round((uploaded + loaded) / file.size * 100)
+    // Worker တစ်ခုစီက Part တစ်ခုစီ Upload လုပ်မည်
+    async function uploadWorker() {
+      while (!uploadError) {
+        const index = nextIndex++;
+
+        if (index >= partCount) return;
+
+        const partNumber = index + 1;
+        const start = index * partSize;
+        const end = Math.min(start + partSize, file.size);
+        const chunk = file.slice(start, end);
+
+        try {
+          setUploadStatus(
+            "Part " + partNumber + "/" + partCount +
+            " ပြင်ဆင်နေပါတယ်..."
           );
 
-          $("fileProgressBar").style.width = percent + "%";
-          setUploadStatus("Cloudflare Upload " + percent + "%");
-        }
-      );
+          const sha1 = await sha1Hex(chunk);
 
-      uploaded += chunk.size;
-      hashes.push(sha1);
+          hashes[index] = sha1;
+
+          await uploadB2Part(
+            fileId,
+            partNumber,
+            sha1,
+            chunk,
+            loaded => {
+              progress[index] = Math.min(
+                loaded,
+                chunk.size
+              );
+
+              updateTotalProgress();
+            }
+          );
+
+          progress[index] = chunk.size;
+          completedParts++;
+
+          updateTotalProgress();
+
+        } catch (error) {
+          uploadError = error;
+          return;
+        }
+      }
+    }
+
+    // အများဆုံး Part 3 ခု တစ်ပြိုင်နက် Upload လုပ်မည်
+    const workerCount = Math.min(3, partCount);
+
+    setUploadStatus(
+      workerCount + " Parts တစ်ပြိုင်နက် Upload လုပ်နေပါတယ်..."
+    );
+
+    await Promise.all(
+      Array.from(
+        { length: workerCount },
+        () => uploadWorker()
+      )
+    );
+
+    if (uploadError) {
+      throw uploadError;
     }
 
     setUploadStatus("B2 ထဲ သိမ်းဆည်းနေပါတယ်...");
@@ -2490,21 +2633,30 @@ function tmkOpenPlayer(video, title) {
     tmkPlayer.requestFullscreen().catch(() => {});
   }
 }
+  
+function tmkClosePlayer() {
+  tmkPlayerVideo.pause();
+  tmkPlayerVideo.removeAttribute("src");
+  tmkPlayerVideo.load();
 
-function tmkClosePlayer(){
- tmkPlayerVideo.pause();
- tmkPlayerVideo.removeAttribute("src");
- tmkPlayerVideo.load();
+  tmkPlayer.classList.remove(
+    "open",
+    "controls-hidden"
+  );
 
- tmkPlayer.classList.remove("open","controls-hidden");
+  clearTimeout(tmkPlayerTimer);
 
- clearTimeout(tmkPlayerTimer);
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
 
- if(document.fullscreenElement){
-  document.exitFullscreen().catch(()=>{});
- }
+  document.querySelectorAll("#feed video").forEach(video => {
+    video.dataset.userPaused = "false";
+  });
 
- tmkUpdatePlayButton();
+  tmkUpdatePlayButton();
+
+  setupAutoplay();
 }
 
 $("tmkPlayerBack").addEventListener("click",tmkClosePlayer);
