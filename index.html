@@ -1359,6 +1359,36 @@ function renderFeed(inputVideos){
 
  setupVideoButtons();
 
+
+$("feed").querySelectorAll("video[data-feed-video]").forEach(video => {
+
+  video.addEventListener("error", () => {
+    const code = video.error?.code || 0;
+
+    const messages = {
+      1: "Video Loading ပယ်ဖျက်ခံရသည်",
+      2: "Network Error - Video URL ကို စစ်ရန်လိုသည်",
+      3: "Video Decode Error - ဖိုင်ကို စစ်ရန်လိုသည်",
+      4: "Video Format သို့မဟုတ် URL မမှန်ပါ"
+    };
+
+    const info = document.createElement("div");
+    info.style.cssText =
+      "position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:white;background:#b00020;padding:12px;border-radius:10px;z-index:99;text-align:center;width:80%;";
+
+    info.textContent =
+      messages[code] || "Video Error: " + code;
+
+    video.parentElement.appendChild(info);
+
+    console.log("TMK VIDEO ERROR:", {
+      code,
+      url: video.currentSrc || video.src
+    });
+  });
+
+});
+
  $("feed").querySelectorAll("[data-creator]").forEach(b=>{
   b.addEventListener("click",()=>{
    $("friendsList").textContent="အသုံးပြုသူ UID: "+b.dataset.creator;
