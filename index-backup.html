@@ -660,6 +660,46 @@ textarea{min-height:75px}
   padding:0 9px;
   font-size:13px;
 }
+
+/* TMK PLAYER CONTROL SAFETY FIX */
+
+.tmk-player button,
+.tmk-player input {
+  position: relative;
+  z-index: 20;
+  touch-action: manipulation;
+}
+
+.tmk-player video {
+  pointer-events: auto;
+}
+
+.tmk-player.controls-hidden .tmk-player-controls,
+.tmk-player.controls-hidden .tmk-player-top {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tmk-player.controls-hidden .tmk-player-side {
+  pointer-events: auto;
+}
+
+.tmk-player-seek {
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tmk-player-main-controls button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.tmk-player-top button {
+  min-width: 42px;
+  min-height: 42px;
+}
+
 </style>
 </head>
 
@@ -1369,48 +1409,127 @@ function setupVideoButtons() {
 
     video.dataset.tmkControlsReady = "true";
 
-    let holdTimer = null;
-    let seekTimer = null;
-    let indicatorTimer = null;
-    let seekDirection = 0;
-    let holdStarted = false;
+    let isScrubbing = false;
+    let pointerDown = false;
     let pointerStartX = 0;
     let pointerStartY = 0;
+    let suppressNextClick = false;
+    let hideTimer = null;
 
-    let indicator = card.querySelector(".tmk-seek-indicator");
+    // Seek Bar Overlay
+    let seekUI = card.querySelector(".tmk-center-seek");
 
-    if (!indicator) {
-      indicator = document.createElement("div");
-      indicator.className = "tmk-seek-indicator";
-      indicator.style.cssText = `
+    if (!seekUI) {
+      seekUI = document.createElement("div");
+      seekUI.className = "tmk-center-seek";
+
+      seekUI.style.cssText = `
         position:absolute;
         left:50%;
         top:50%;
         transform:translate(-50%,-50%);
-        z-index:20;
+        width:76%;
+        max-width:360px;
+        z-index:25;
         display:none;
-        padding:12px 20px;
-        border-radius:12px;
-        background:rgba(0,0,0,.75);
-        color:white;
-        font-size:22px;
-        font-weight:bold;
         pointer-events:none;
+        padding:14px 16px;
+        border-radius:14px;
+        background:rgba(0,0,0,.78);
+        color:white;
+        box-sizing:border-box;
       `;
+
+      seekUI.innerHTML = `
+        <div class="tmk-seek-time"
+          style="
+            display:flex;
+            justify-content:space-between;
+            font-size:12px;
+            margin-bottom:9px;
+            color:white;
+          ">
+          <span class="tmk-current-time">00:00</span>
+          <span class="tmk-total-time">00:00</span>
+        </div>
+
+        <div class="tmk-seek-track"
+          style="
+            width:100%;
+            height:6px;
+            background:rgba(255,255,255,.35);
+            border-radius:20px;
+            position:relative;
+          ">
+          <div class="tmk-seek-fill"
+            style="
+              width:0%;
+              height:100%;
+              background:#28e0c0;
+              border-radius:20px;
+              position:relative;
+            ">
+            <div style="
+              position:absolute;
+              right:-6px;
+              top:50%;
+              transform:translateY(-50%);
+              width:12px;
+              height:12px;
+              border-radius:50%;
+              background:white;
+              box-shadow:0 0 5px rgba(0,0,0,.5);
+            "></div>
+          </div>
+        </div>
+      `;
+
       card.style.position = "relative";
-      card.appendChild(indicator);
+      card.appendChild(seekUI);
     }
 
-    function showIndicator(text) {
-      clearTimeout(indicatorTimer);
-      indicator.textContent = text;
-      indicator.style.display = "block";
+    const fill = seekUI.querySelector(".tmk-seek-fill");
+    const currentLabel = seekUI.querySelector(".tmk-current-time");
+    const totalLabel = seekUI.querySelector(".tmk-total-time");
+
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds)) return "00:00";
+
+      seconds = Math.max(0, Math.floor(seconds));
+
+      const minutes = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+
+      return String(minutes).padStart(2, "0") + ":" +
+        String(secs).padStart(2, "0");
     }
 
-    function hideIndicator() {
-      clearTimeout(indicatorTimer);
-      indicatorTimer = setTimeout(() => {
-        indicator.style.display = "none";
+    function updateSeekUI() {
+      const duration = video.duration;
+      const current = video.currentTime || 0;
+
+      const percent = Number.isFinite(duration) && duration > 0
+        ? Math.max(0, Math.min(100, current / duration * 100))
+        : 0;
+
+      fill.style.width = percent + "%";
+      currentLabel.textContent = formatTime(current);
+      totalLabel.textContent = formatTime(duration);
+    }
+
+    function showSeekUI() {
+      clearTimeout(hideTimer);
+      seekUI.style.display = "block";
+      updateSeekUI();
+    }
+
+    function hideSeekUI() {
+      clearTimeout(hideTimer);
+
+      hideTimer = setTimeout(() => {
+        if (!pointerDown) {
+          seekUI.style.display = "none";
+        }
       }, 250);
     }
 
@@ -1429,102 +1548,117 @@ function setupVideoButtons() {
       updatePlayButton(video);
     }
 
-    // Center button: Play / Pause
+    // Center Play / Pause Button
     button.addEventListener("click", e => {
       e.preventDefault();
       e.stopPropagation();
       toggleVideo();
     });
 
-    function stopSeeking() {
-      clearTimeout(holdTimer);
-      clearInterval(seekTimer);
-
-      holdTimer = null;
-      seekTimer = null;
-
-      if (holdStarted) {
-        holdStarted = false;
-        video.dataset.userSeeking = "false";
-        hideIndicator();
-      }
-
-      seekDirection = 0;
-    }
-
-    // Hold left or right side to seek
+    // Finger down: show hidden seek bar
     video.addEventListener("pointerdown", e => {
       if (e.button !== undefined && e.button !== 0) return;
 
-      const rect = video.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        return;
+      }
+
+      pointerDown = true;
+      isScrubbing = false;
+      suppressNextClick = false;
 
       pointerStartX = e.clientX;
       pointerStartY = e.clientY;
 
-      if (x >= 0.35 && x <= 0.65) return;
-
-      seekDirection = x < 0.35 ? -1 : 1;
-      holdStarted = false;
-
-      holdTimer = setTimeout(() => {
-        holdStarted = true;
-        video.dataset.userSeeking = "true";
-
-        showIndicator(
-          seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
-        );
-
-        seekTimer = setInterval(() => {
-          const duration = Number.isFinite(video.duration)
-            ? video.duration
-            : Infinity;
-
-          video.currentTime = Math.max(
-            0,
-            Math.min(duration, video.currentTime + seekDirection * 3.5)
-          );
-
-          showIndicator(
-            seekDirection > 0 ? "⏩ +3.5s" : "⏪ −3.5s"
-          );
-        }, 350);
-      }, 250);
+      showSeekUI();
     });
 
+    // Drag left / right to move video time
     video.addEventListener("pointermove", e => {
-      if (holdTimer && !holdStarted) {
-        const moved = Math.abs(e.clientX - pointerStartX) +
-          Math.abs(e.clientY - pointerStartY);
+      if (!pointerDown) return;
 
-        if (moved > 12) {
-          stopSeeking();
+      const movedX = Math.abs(e.clientX - pointerStartX);
+      const movedY = Math.abs(e.clientY - pointerStartY);
+
+      if (!isScrubbing && (movedX > 8 || movedY > 8)) {
+        if (movedX > movedY) {
+          isScrubbing = true;
+          suppressNextClick = true;
+          video.dataset.userSeeking = "true";
+        } else {
+          pointerDown = false;
+          hideSeekUI();
+          return;
         }
       }
+
+      if (!isScrubbing) return;
+
+      const rect = video.getBoundingClientRect();
+
+      if (!rect.width) return;
+
+      const position = Math.max(
+        0,
+        Math.min(1, (e.clientX - rect.left) / rect.width)
+      );
+
+      video.currentTime = position * video.duration;
+
+      updateSeekUI();
     });
+
+    function finishSeeking() {
+      if (!pointerDown) return;
+
+      pointerDown = false;
+
+      if (isScrubbing) {
+        video.dataset.userSeeking = "false";
+      }
+
+      isScrubbing = false;
+
+      hideSeekUI();
+    }
 
     ["pointerup", "pointercancel", "pointerleave"].forEach(event => {
-      video.addEventListener(event, stopSeeking);
+      video.addEventListener(event, finishSeeking);
     });
 
-    // Video click bubbles to feed and opens Full Screen Player
-    video.addEventListener("click", e => {
-      if (holdStarted) {
-        e.preventDefault();
-        e.stopPropagation();
-        holdStarted = false;
-      }
-    });
+    
+// A normal tap opens Full Screen Player.
+// A drag only seeks and does not open the player.
+video.addEventListener("click", e => {
+  if (suppressNextClick) {
+    e.preventDefault();
+    e.stopPropagation();
+    suppressNextClick = false;
+    return;
+  }
 
-    ["play", "pause", "ended"].forEach(event => {
+  const title =
+    card.querySelector(".video-info p")?.textContent?.trim()
+    || "TMK VIDEO";
+
+  tmkOpenPlayer(video, title);
+});
+
+
+    ["play", "pause", "ended", "timeupdate", "loadedmetadata"].forEach(event => {
       video.addEventListener(event, () => {
         updatePlayButton(video);
+
+        if (seekUI.style.display !== "none") {
+          updateSeekUI();
+        }
       });
     });
 
     updatePlayButton(video);
   });
 }
+
 
 function updatePlayButton(video) {
   const card = video.closest(".video-card");
@@ -2583,7 +2717,8 @@ $("tmkCameraUpload").addEventListener("click",async()=>{
  }finally{button.disabled=false;}
 });
 
-/* TMK FULL SCREEN PLAYER SYSTEM */
+
+/* TMK FULL SCREEN PLAYER SYSTEM - FIXED */
 
 const tmkPlayer = $("tmkPlayer");
 const tmkPlayerVideo = $("tmkPlayerVideo");
@@ -2591,12 +2726,12 @@ const tmkPlayerVideo = $("tmkPlayerVideo");
 let tmkBrightness = 1;
 let tmkPlayerTimer = null;
 let tmkGesture = null;
-/* TMK VIDEO PLAYER DISPLAY CONTROLS */
+let tmkSeekDragging = false;
 
 let tmkDisplayMode = "full";
 let tmkLandscapeLocked = false;
 
-function tmkSetDisplayMode(mode){
+function tmkSetDisplayMode(mode) {
   const labels = {
     full: "Full",
     fit: "Fit",
@@ -2613,148 +2748,87 @@ function tmkSetDisplayMode(mode){
 
   tmkPlayer.classList.add("fit-" + mode);
 
-  const button = $("tmkPlayerDisplayMode");
-
-  button.textContent = labels[mode];
+  $("tmkPlayerDisplayMode").textContent = labels[mode];
 }
 
 tmkSetDisplayMode("full");
 
 
-$("tmkPlayerDisplayMode").addEventListener("click",()=>{
-  const next = {
-    full: "fit",
-    fit: "zoom",
-    zoom: "full"
-  }[tmkDisplayMode];
+/* CONTROLS AUTO HIDE: 1 SECOND */
 
-  tmkSetDisplayMode(next);
-  tmkShowControls();
-});
+function tmkShowControls() {
+  tmkPlayer.classList.remove("controls-hidden");
 
+  clearTimeout(tmkPlayerTimer);
 
-$("tmkPlayerFullscreen").addEventListener("click",async()=>{
-  try{
-    if(document.fullscreenElement){
-      await document.exitFullscreen();
-    }else if(tmkPlayer.requestFullscreen){
-      await tmkPlayer.requestFullscreen();
-    }else{
-      alert("ဒီ Browser မှာ Fullscreen မထောက်ပံ့ပါ");
+  tmkPlayerTimer = setTimeout(() => {
+    if (!tmkSeekDragging && !tmkGesture) {
+      tmkPlayer.classList.add("controls-hidden");
     }
-  }catch(e){
-    alert("Fullscreen မရပါ။ Browser ကို စစ်ဆေးပါ။");
-  }
-
-  tmkShowControls();
-});
-
-
-$("tmkPlayerLandscape").addEventListener("click",async()=>{
-  try{
-    if(!document.fullscreenElement && tmkPlayer.requestFullscreen){
-      await tmkPlayer.requestFullscreen();
-    }
-
-    if(screen.orientation && screen.orientation.lock){
-      if(tmkLandscapeLocked){
-        screen.orientation.unlock();
-        tmkLandscapeLocked = false;
-        $("tmkPlayerLandscape").textContent = "↻";
-      }else{
-        await screen.orientation.lock("landscape");
-        tmkLandscapeLocked = true;
-        $("tmkPlayerLandscape").textContent = "↻✓";
-      }
-    }else{
-      alert("ဖုန်း Settings ထဲက Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
-    }
-  }catch(e){
-    alert("Landscape Lock မရပါ။ Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
-  }
-
-  tmkShowControls();
-});
-
-
-document.addEventListener("fullscreenchange",()=>{
-  const button = $("tmkPlayerFullscreen");
-
-  if(button){
-    button.title = document.fullscreenElement
-      ? "Fullscreen ထွက်ရန်"
-      : "Fullscreen ဝင်ရန်";
-  }
-
-  if(!document.fullscreenElement && tmkLandscapeLocked){
-    try{
-      screen.orientation.unlock();
-    }catch(e){}
-
-    tmkLandscapeLocked = false;
-
-    const landscapeButton = $("tmkPlayerLandscape");
-    if(landscapeButton){
-      landscapeButton.textContent = "↻";
-    }
-  }
-});
-function tmkFormatTime(seconds){
- if(!Number.isFinite(seconds)) return "00:00";
-
- const min = Math.floor(seconds / 60);
- const sec = Math.floor(seconds % 60);
-
- return String(min).padStart(2,"0") + ":" +
-        String(sec).padStart(2,"0");
+  }, 1000);
 }
 
-function tmkShowControls(){
- tmkPlayer.classList.remove("controls-hidden");
+function tmkHideControlsNow() {
+  clearTimeout(tmkPlayerTimer);
 
- clearTimeout(tmkPlayerTimer);
-
- tmkPlayerTimer = setTimeout(()=>{
-  if(!tmkPlayerVideo.paused){
-   tmkPlayer.classList.add("controls-hidden");
+  if (!tmkSeekDragging && !tmkGesture) {
+    tmkPlayer.classList.add("controls-hidden");
   }
- },3000);
 }
 
-function tmkUpdateBrightness(){
- $("tmkBrightnessLayer").style.opacity =
-  String(Math.max(0,Math.min(.85,(1-tmkBrightness)*.85)));
 
- $("tmkBrightnessValue").textContent =
-  "☀️ " + Math.round(tmkBrightness*100) + "%";
+/* TIME FORMAT */
+
+function tmkFormatTime(seconds) {
+  if (!Number.isFinite(seconds)) return "00:00";
+
+  const min = Math.floor(seconds / 60);
+  const sec = Math.floor(seconds % 60);
+
+  return String(min).padStart(2, "0") + ":" +
+         String(sec).padStart(2, "0");
 }
 
-function tmkUpdateVolume(){
- const volume = Math.round(tmkPlayerVideo.volume*100);
 
- $("tmkVolumeValue").textContent =
-  "🔊 " + volume + "%";
+/* BRIGHTNESS */
 
- $("tmkVolumeIndicator").textContent =
-  "🔊 " + volume + "%";
+function tmkUpdateBrightness() {
+  $("tmkBrightnessLayer").style.opacity =
+    String(Math.max(0, Math.min(.85, (1 - tmkBrightness) * .85)));
+
+  $("tmkBrightnessValue").textContent =
+    "☀️ " + Math.round(tmkBrightness * 100) + "%";
 }
 
-function tmkUpdatePlayButton(){
- const button = $("tmkPlayPause");
- const paused = tmkPlayerVideo.paused || tmkPlayerVideo.ended;
 
- button.textContent = "▶";
- button.classList.toggle("hidden", !paused);
+/* VOLUME */
 
- $("tmkPlayerStatus").textContent = paused ? "▶" : "";
+function tmkUpdateVolume() {
+  const volume = Math.round(tmkPlayerVideo.volume * 100);
+
+  $("tmkVolumeValue").textContent = "🔊 " + volume + "%";
+  $("tmkVolumeIndicator").textContent = "🔊 " + volume + "%";
 }
+
+
+/* PLAY / PAUSE BUTTON */
+
+function tmkUpdatePlayButton() {
+  const paused = tmkPlayerVideo.paused || tmkPlayerVideo.ended;
+
+  $("tmkPlayPause").textContent = paused ? "▶" : "Ⅱ";
+
+  $("tmkPlayerStatus").textContent = "";
+}
+
+
+/* OPEN PLAYER */
 
 function tmkOpenPlayer(video, title) {
   if (!video || (!video.currentSrc && !video.src)) return;
 
   const source = video.currentSrc || video.src;
 
-  // Feed Video အားလုံးကို ရပ်ပြီး အသံပိတ်မည်
   if (feedObserver) {
     feedObserver.disconnect();
   }
@@ -2766,6 +2840,8 @@ function tmkOpenPlayer(video, title) {
     updatePlayButton(v);
   });
 
+  clearTimeout(tmkPlayerTimer);
+
   tmkPlayerVideo.pause();
   tmkPlayerVideo.removeAttribute("src");
   tmkPlayerVideo.load();
@@ -2776,7 +2852,10 @@ function tmkOpenPlayer(video, title) {
   $("tmkPlayerTitle").textContent = title || "TMK VIDEO";
 
   tmkPlayer.classList.add("open");
-  tmkPlayer.classList.remove("controls-hidden");
+  tmkPlayer.classList.add("controls-hidden");
+
+  tmkSeekDragging = false;
+  tmkGesture = null;
 
   tmkPlayerVideo.volume = 1;
   tmkPlayerVideo.muted = false;
@@ -2785,20 +2864,46 @@ function tmkOpenPlayer(video, title) {
   tmkUpdateVolume();
   tmkUpdatePlayButton();
 
-  tmkPlayerVideo.play().then(() => {
-    tmkUpdatePlayButton();
-  }).catch(() => {
+  // Player ဖွင့်ချိန်မှာ Video ကို ဖွင့်မည်
+  // Controls တွေကတော့ ဖျောက်ထားမည်
+  tmkPlayerVideo.play().catch(() => {
     tmkUpdatePlayButton();
   });
 
-  tmkShowControls();
-
-  if (tmkPlayer.requestFullscreen) {
-    tmkPlayer.requestFullscreen().catch(() => {});
-  }
+  // Fullscreen ကို အလိုအလျောက် မဝင်စေရ
+  // Fullscreen ခလုတ်ကို နှိပ်မှသာ ဝင်မည်
 }
-  
+
+
+/* VIDEO AREA: SHOW / HIDE ONLY */
+
+if (!tmkPlayer.dataset.tmkTapReady) {
+  tmkPlayer.dataset.tmkTapReady = "true";
+
+  tmkPlayer.addEventListener("click", e => {
+    if (!tmkPlayer.classList.contains("open")) return;
+
+    // ခလုတ်၊ Seek Bar၊ Gesture နေရာတွေကို မထိခိုက်စေရ
+    if (e.target.closest(
+      "button, input, .tmk-player-controls, .tmk-player-side"
+    )) {
+      return;
+    }
+
+    if (tmkPlayer.classList.contains("controls-hidden")) {
+      tmkShowControls();
+    } else {
+      tmkHideControlsNow();
+    }
+  });
+}
+
+
+/* CLOSE PLAYER */
+
 function tmkClosePlayer() {
+  clearTimeout(tmkPlayerTimer);
+
   tmkPlayerVideo.pause();
   tmkPlayerVideo.removeAttribute("src");
   tmkPlayerVideo.load();
@@ -2808,7 +2913,8 @@ function tmkClosePlayer() {
     "controls-hidden"
   );
 
-  clearTimeout(tmkPlayerTimer);
+  tmkSeekDragging = false;
+  tmkGesture = null;
 
   if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
@@ -2818,158 +2924,268 @@ function tmkClosePlayer() {
     video.dataset.userPaused = "false";
   });
 
-  tmkUpdatePlayButton();
-
   setupAutoplay();
 }
 
-$("tmkPlayerBack").addEventListener("click",tmkClosePlayer);
-
-$("tmkPlayPause").addEventListener("click",()=>{
- if(tmkPlayerVideo.paused){
-  tmkPlayerVideo.play().catch(()=>{});
- }else{
-  tmkPlayerVideo.pause();
- }
-
- tmkUpdatePlayButton();
- tmkShowControls();
+$("tmkPlayerBack").addEventListener("click", e => {
+  e.stopPropagation();
+  tmkClosePlayer();
 });
 
-$("tmkPlayerVideo").addEventListener("click",()=>{
- if(tmkPlayerVideo.paused){
-  tmkPlayerVideo.play().catch(()=>{});
- }else{
-  tmkPlayerVideo.pause();
- }
 
- tmkUpdatePlayButton();
- tmkShowControls();
-});
+/* PLAY / PAUSE: BUTTON ONLY */
 
-$("tmkBack10").addEventListener("click",()=>{
- tmkPlayerVideo.currentTime =
-  Math.max(0,tmkPlayerVideo.currentTime-10);
+$("tmkPlayPause").addEventListener("click", e => {
+  e.stopPropagation();
 
- tmkShowControls();
-});
-
-$("tmkForward10").addEventListener("click",()=>{
- tmkPlayerVideo.currentTime =
-  Math.min(
-   tmkPlayerVideo.duration || 0,
-   tmkPlayerVideo.currentTime+10
-  );
-
- tmkShowControls();
-});
-
-tmkPlayerVideo.addEventListener("timeupdate",()=>{
- $("tmkCurrentTime").textContent =
-  tmkFormatTime(tmkPlayerVideo.currentTime);
-
- $("tmkSeekBar").value =
-  tmkPlayerVideo.duration
-   ? tmkPlayerVideo.currentTime/tmkPlayerVideo.duration*1000
-   : 0;
-});
-
-tmkPlayerVideo.addEventListener("loadedmetadata",()=>{
- $("tmkDuration").textContent =
-  tmkFormatTime(tmkPlayerVideo.duration);
-});
-
-tmkPlayerVideo.addEventListener("play",tmkUpdatePlayButton);
-tmkPlayerVideo.addEventListener("pause",tmkUpdatePlayButton);
-
-$("tmkSeekBar").addEventListener("input",()=>{
- if(!Number.isFinite(tmkPlayerVideo.duration))return;
-
- tmkPlayerVideo.currentTime =
-  Number($("tmkSeekBar").value)/1000*
-  tmkPlayerVideo.duration;
-
- tmkShowControls();
-});
-
-/* LEFT SIDE: BRIGHTNESS */
-/* RIGHT SIDE: VOLUME */
-
-function tmkSetupGesture(area,type){
- area.addEventListener("pointerdown",e=>{
-  tmkGesture = {
-   type,
-   startY:e.clientY,
-   startValue:type==="brightness"
-    ? tmkBrightness
-    : tmkPlayerVideo.volume
-  };
-
-  area.setPointerCapture(e.pointerId);
- });
-
- area.addEventListener("pointermove",e=>{
-  if(!tmkGesture || tmkGesture.type!==type)return;
-
-  const difference =
-   (tmkGesture.startY-e.clientY)/180;
-
-  const value = Math.max(
-   0,
-   Math.min(1,tmkGesture.startValue+difference)
-  );
-
-  if(type==="brightness"){
-   tmkBrightness = Math.max(.15,value);
-   tmkUpdateBrightness();
-   $("tmkBrightnessValue").classList.add("show");
-  }else{
-   tmkPlayerVideo.volume = value;
-   tmkPlayerVideo.muted = value===0;
-   tmkUpdateVolume();
-   $("tmkVolumeValue").classList.add("show");
+  if (tmkPlayerVideo.paused || tmkPlayerVideo.ended) {
+    tmkPlayerVideo.play().catch(() => {});
+  } else {
+    tmkPlayerVideo.pause();
   }
- });
 
- area.addEventListener("pointerup",()=>{
-  tmkGesture=null;
+  tmkUpdatePlayButton();
+  tmkShowControls();
+});
 
-  setTimeout(()=>{
-   $("tmkBrightnessValue").classList.remove("show");
-   $("tmkVolumeValue").classList.remove("show");
-  },1000);
+
+/* BACK 10 SECONDS */
+
+$("tmkBack10").addEventListener("click", e => {
+  e.stopPropagation();
+
+  if (Number.isFinite(tmkPlayerVideo.duration)) {
+    tmkPlayerVideo.currentTime = Math.max(
+      0,
+      tmkPlayerVideo.currentTime - 10
+    );
+  }
 
   tmkShowControls();
- });
+});
 
- area.addEventListener("pointercancel",()=>{
-  tmkGesture=null;
- });
+
+/* FORWARD 10 SECONDS */
+
+$("tmkForward10").addEventListener("click", e => {
+  e.stopPropagation();
+
+  if (Number.isFinite(tmkPlayerVideo.duration)) {
+    tmkPlayerVideo.currentTime = Math.min(
+      tmkPlayerVideo.duration,
+      tmkPlayerVideo.currentTime + 10
+    );
+  }
+
+  tmkShowControls();
+});
+
+
+/* DISPLAY MODE */
+
+$("tmkPlayerDisplayMode").addEventListener("click", e => {
+  e.stopPropagation();
+
+  const next = {
+    full: "fit",
+    fit: "zoom",
+    zoom: "full"
+  }[tmkDisplayMode];
+
+  tmkSetDisplayMode(next);
+  tmkShowControls();
+});
+
+
+/* FULLSCREEN BUTTON ONLY */
+
+$("tmkPlayerFullscreen").addEventListener("click", async e => {
+  e.stopPropagation();
+
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else if (tmkPlayer.requestFullscreen) {
+      await tmkPlayer.requestFullscreen();
+    } else {
+      alert("ဒီ Browser မှာ Fullscreen မထောက်ပံ့ပါ");
+    }
+  } catch (error) {
+    alert("Fullscreen မရပါ။ Browser ကို စစ်ဆေးပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+/* LANDSCAPE BUTTON ONLY */
+
+$("tmkPlayerLandscape").addEventListener("click", async e => {
+  e.stopPropagation();
+
+  try {
+    if (!document.fullscreenElement && tmkPlayer.requestFullscreen) {
+      await tmkPlayer.requestFullscreen();
+    }
+
+    if (screen.orientation && screen.orientation.lock) {
+      if (tmkLandscapeLocked) {
+        screen.orientation.unlock();
+        tmkLandscapeLocked = false;
+        $("tmkPlayerLandscape").textContent = "↻";
+      } else {
+        await screen.orientation.lock("landscape");
+        tmkLandscapeLocked = true;
+        $("tmkPlayerLandscape").textContent = "↻✓";
+      }
+    } else {
+      alert("Auto-rotate ဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
+    }
+  } catch (error) {
+    alert("Landscape Lock မရပါ။ Auto-rotate ကို စစ်ဆေးပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+/* FULLSCREEN STATUS */
+
+document.addEventListener("fullscreenchange", () => {
+  const button = $("tmkPlayerFullscreen");
+
+  button.title = document.fullscreenElement
+    ? "Fullscreen ထွက်ရန်"
+    : "Fullscreen ဝင်ရန်";
+
+  if (!document.fullscreenElement && tmkLandscapeLocked) {
+    try {
+      screen.orientation.unlock();
+    } catch (e) {}
+
+    tmkLandscapeLocked = false;
+    $("tmkPlayerLandscape").textContent = "↻";
+  }
+});
+
+
+/* SEEK BAR: DRAG ONLY */
+
+const tmkSeekBar = $("tmkSeekBar");
+
+tmkSeekBar.addEventListener("pointerdown", e => {
+  e.stopPropagation();
+
+  tmkSeekDragging = true;
+  clearTimeout(tmkPlayerTimer);
+  tmkPlayer.classList.remove("controls-hidden");
+});
+
+tmkSeekBar.addEventListener("input", e => {
+  e.stopPropagation();
+
+  if (!tmkSeekDragging) return;
+  if (!Number.isFinite(tmkPlayerVideo.duration)) return;
+
+  tmkPlayerVideo.currentTime =
+    Number(tmkSeekBar.value) / 1000 *
+    tmkPlayerVideo.duration;
+});
+
+function tmkEndSeek() {
+  if (!tmkSeekDragging) return;
+
+  tmkSeekDragging = false;
+  tmkShowControls();
 }
 
-tmkSetupGesture($("tmkBrightnessArea"),"brightness");
-tmkSetupGesture($("tmkVolumeArea"),"volume");
+tmkSeekBar.addEventListener("pointerup", tmkEndSeek);
+tmkSeekBar.addEventListener("pointercancel", tmkEndSeek);
+tmkSeekBar.addEventListener("change", tmkEndSeek);
 
 
-/* CLICK ANYWHERE ON VIDEO TO OPEN FULL SCREEN PLAYER */
+/* VIDEO TIME DISPLAY */
 
-$("feed").addEventListener("click", e => {
-  const card = e.target.closest(".video-card");
+tmkPlayerVideo.addEventListener("timeupdate", () => {
+  $("tmkCurrentTime").textContent =
+    tmkFormatTime(tmkPlayerVideo.currentTime);
 
-  if (!card) return;
-
-  if (e.target.closest("button, a, input, textarea")) return;
-
-  const video = card.querySelector("video[data-feed-video]");
-
-  if (!video) return;
-
-  const title =
-    card.querySelector(".video-info strong")?.textContent ||
-    "TMK VIDEO";
-
-  tmkOpenPlayer(video, title);
+  if (!tmkSeekDragging) {
+    tmkSeekBar.value =
+      tmkPlayerVideo.duration
+        ? tmkPlayerVideo.currentTime /
+          tmkPlayerVideo.duration * 1000
+        : 0;
+  }
 });
+
+tmkPlayerVideo.addEventListener("loadedmetadata", () => {
+  $("tmkDuration").textContent =
+    tmkFormatTime(tmkPlayerVideo.duration);
+});
+
+tmkPlayerVideo.addEventListener("play", tmkUpdatePlayButton);
+tmkPlayerVideo.addEventListener("pause", tmkUpdatePlayButton);
+
+
+/* BRIGHTNESS / VOLUME GESTURES */
+
+function tmkSetupGesture(area, type) {
+  area.addEventListener("pointerdown", e => {
+    e.stopPropagation();
+
+    tmkShowControls();
+
+    tmkGesture = {
+      type,
+      startY: e.clientY,
+      startValue: type === "brightness"
+        ? tmkBrightness
+        : tmkPlayerVideo.volume
+    };
+
+    area.setPointerCapture(e.pointerId);
+  });
+
+  area.addEventListener("pointermove", e => {
+    if (!tmkGesture || tmkGesture.type !== type) return;
+
+    const difference =
+      (tmkGesture.startY - e.clientY) / 180;
+
+    const value = Math.max(
+      0,
+      Math.min(1, tmkGesture.startValue + difference)
+    );
+
+    if (type === "brightness") {
+      tmkBrightness = Math.max(.15, value);
+      tmkUpdateBrightness();
+      $("tmkBrightnessValue").classList.add("show");
+    } else {
+      tmkPlayerVideo.volume = value;
+      tmkPlayerVideo.muted = value === 0;
+      tmkUpdateVolume();
+      $("tmkVolumeValue").classList.add("show");
+    }
+  });
+
+  function endGesture() {
+    tmkGesture = null;
+
+    $("tmkBrightnessValue").classList.remove("show");
+    $("tmkVolumeValue").classList.remove("show");
+
+    tmkShowControls();
+  }
+
+  area.addEventListener("pointerup", endGesture);
+  area.addEventListener("pointercancel", endGesture);
+}
+
+tmkSetupGesture($("tmkBrightnessArea"), "brightness");
+tmkSetupGesture($("tmkVolumeArea"), "volume");
+
 
 console.log("TMK Full Screen Player Ready");
 
