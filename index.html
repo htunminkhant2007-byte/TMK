@@ -660,6 +660,46 @@ textarea{min-height:75px}
   padding:0 9px;
   font-size:13px;
 }
+
+/* TMK PLAYER CONTROL SAFETY FIX */
+
+.tmk-player button,
+.tmk-player input {
+  position: relative;
+  z-index: 20;
+  touch-action: manipulation;
+}
+
+.tmk-player video {
+  pointer-events: auto;
+}
+
+.tmk-player.controls-hidden .tmk-player-controls,
+.tmk-player.controls-hidden .tmk-player-top {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tmk-player.controls-hidden .tmk-player-side {
+  pointer-events: auto;
+}
+
+.tmk-player-seek {
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tmk-player-main-controls button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.tmk-player-top button {
+  min-width: 42px;
+  min-height: 42px;
+}
+
 </style>
 </head>
 
