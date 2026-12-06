@@ -2668,7 +2668,8 @@ $("tmkCameraUpload").addEventListener("click",async()=>{
  }finally{button.disabled=false;}
 });
 
-/* TMK FULL SCREEN PLAYER SYSTEM */
+
+/* TMK FULL SCREEN PLAYER SYSTEM - FIXED */
 
 const tmkPlayer = $("tmkPlayer");
 const tmkPlayerVideo = $("tmkPlayerVideo");
@@ -2676,12 +2677,12 @@ const tmkPlayerVideo = $("tmkPlayerVideo");
 let tmkBrightness = 1;
 let tmkPlayerTimer = null;
 let tmkGesture = null;
-/* TMK VIDEO PLAYER DISPLAY CONTROLS */
+let tmkSeekDragging = false;
 
 let tmkDisplayMode = "full";
 let tmkLandscapeLocked = false;
 
-function tmkSetDisplayMode(mode){
+function tmkSetDisplayMode(mode) {
   const labels = {
     full: "Full",
     fit: "Fit",
@@ -2698,116 +2699,51 @@ function tmkSetDisplayMode(mode){
 
   tmkPlayer.classList.add("fit-" + mode);
 
-  const button = $("tmkPlayerDisplayMode");
-
-  button.textContent = labels[mode];
+  $("tmkPlayerDisplayMode").textContent = labels[mode];
 }
 
 tmkSetDisplayMode("full");
 
 
-$("tmkPlayerDisplayMode").addEventListener("click",()=>{
-  const next = {
-    full: "fit",
-    fit: "zoom",
-    zoom: "full"
-  }[tmkDisplayMode];
+/* CONTROLS AUTO HIDE: 1 SECOND */
 
-  tmkSetDisplayMode(next);
-  tmkShowControls();
-});
-
-
-$("tmkPlayerFullscreen").addEventListener("click",async()=>{
-  try{
-    if(document.fullscreenElement){
-      await document.exitFullscreen();
-    }else if(tmkPlayer.requestFullscreen){
-      await tmkPlayer.requestFullscreen();
-    }else{
-      alert("ဒီ Browser မှာ Fullscreen မထောက်ပံ့ပါ");
-    }
-  }catch(e){
-    alert("Fullscreen မရပါ။ Browser ကို စစ်ဆေးပါ။");
-  }
-
-  tmkShowControls();
-});
-
-
-$("tmkPlayerLandscape").addEventListener("click",async()=>{
-  try{
-    if(!document.fullscreenElement && tmkPlayer.requestFullscreen){
-      await tmkPlayer.requestFullscreen();
-    }
-
-    if(screen.orientation && screen.orientation.lock){
-      if(tmkLandscapeLocked){
-        screen.orientation.unlock();
-        tmkLandscapeLocked = false;
-        $("tmkPlayerLandscape").textContent = "↻";
-      }else{
-        await screen.orientation.lock("landscape");
-        tmkLandscapeLocked = true;
-        $("tmkPlayerLandscape").textContent = "↻✓";
-      }
-    }else{
-      alert("ဖုန်း Settings ထဲက Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
-    }
-  }catch(e){
-    alert("Landscape Lock မရပါ။ Auto-rotate ကိုဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
-  }
-
-  tmkShowControls();
-});
-
-
-document.addEventListener("fullscreenchange",()=>{
-  const button = $("tmkPlayerFullscreen");
-
-  if(button){
-    button.title = document.fullscreenElement
-      ? "Fullscreen ထွက်ရန်"
-      : "Fullscreen ဝင်ရန်";
-  }
-
-  if(!document.fullscreenElement && tmkLandscapeLocked){
-    try{
-      screen.orientation.unlock();
-    }catch(e){}
-
-    tmkLandscapeLocked = false;
-
-    const landscapeButton = $("tmkPlayerLandscape");
-    if(landscapeButton){
-      landscapeButton.textContent = "↻";
-    }
-  }
-});
-function tmkFormatTime(seconds){
- if(!Number.isFinite(seconds)) return "00:00";
-
- const min = Math.floor(seconds / 60);
- const sec = Math.floor(seconds % 60);
-
- return String(min).padStart(2,"0") + ":" +
-        String(sec).padStart(2,"0");
-}
-
-
-function tmkShowControls(){
+function tmkShowControls() {
   tmkPlayer.classList.remove("controls-hidden");
 
   clearTimeout(tmkPlayerTimer);
 
   tmkPlayerTimer = setTimeout(() => {
-    if (!tmkPlayerVideo.paused) {
+    if (!tmkSeekDragging && !tmkGesture) {
       tmkPlayer.classList.add("controls-hidden");
     }
-  }, 3000);
+  }, 1000);
 }
 
-function tmkUpdateBrightness(){
+function tmkHideControlsNow() {
+  clearTimeout(tmkPlayerTimer);
+
+  if (!tmkSeekDragging && !tmkGesture) {
+    tmkPlayer.classList.add("controls-hidden");
+  }
+}
+
+
+/* TIME FORMAT */
+
+function tmkFormatTime(seconds) {
+  if (!Number.isFinite(seconds)) return "00:00";
+
+  const min = Math.floor(seconds / 60);
+  const sec = Math.floor(seconds % 60);
+
+  return String(min).padStart(2, "0") + ":" +
+         String(sec).padStart(2, "0");
+}
+
+
+/* BRIGHTNESS */
+
+function tmkUpdateBrightness() {
   $("tmkBrightnessLayer").style.opacity =
     String(Math.max(0, Math.min(.85, (1 - tmkBrightness) * .85)));
 
@@ -2815,25 +2751,29 @@ function tmkUpdateBrightness(){
     "☀️ " + Math.round(tmkBrightness * 100) + "%";
 }
 
-function tmkUpdateVolume(){
+
+/* VOLUME */
+
+function tmkUpdateVolume() {
   const volume = Math.round(tmkPlayerVideo.volume * 100);
 
-  $("tmkVolumeValue").textContent =
-    "🔊 " + volume + "%";
-
-  $("tmkVolumeIndicator").textContent =
-    "🔊 " + volume + "%";
+  $("tmkVolumeValue").textContent = "🔊 " + volume + "%";
+  $("tmkVolumeIndicator").textContent = "🔊 " + volume + "%";
 }
 
-function tmkUpdatePlayButton(){
-  const button = $("tmkPlayPause");
+
+/* PLAY / PAUSE BUTTON */
+
+function tmkUpdatePlayButton() {
   const paused = tmkPlayerVideo.paused || tmkPlayerVideo.ended;
 
-  button.textContent = "▶";
-  button.classList.toggle("hidden", !paused);
+  $("tmkPlayPause").textContent = paused ? "▶" : "Ⅱ";
 
-  $("tmkPlayerStatus").textContent = paused ? "▶" : "";
+  $("tmkPlayerStatus").textContent = "";
 }
+
+
+/* OPEN PLAYER */
 
 function tmkOpenPlayer(video, title) {
   if (!video || (!video.currentSrc && !video.src)) return;
@@ -2863,9 +2803,10 @@ function tmkOpenPlayer(video, title) {
   $("tmkPlayerTitle").textContent = title || "TMK VIDEO";
 
   tmkPlayer.classList.add("open");
-
-  // Player ဖွင့်ချိန်မှာ ခလုတ်အားလုံး ဖျောက်ထားမည်
   tmkPlayer.classList.add("controls-hidden");
+
+  tmkSeekDragging = false;
+  tmkGesture = null;
 
   tmkPlayerVideo.volume = 1;
   tmkPlayerVideo.muted = false;
@@ -2874,41 +2815,46 @@ function tmkOpenPlayer(video, title) {
   tmkUpdateVolume();
   tmkUpdatePlayButton();
 
-  tmkPlayerVideo.play().then(() => {
-    tmkUpdatePlayButton();
-  }).catch(() => {
+  // Player ဖွင့်ချိန်မှာ Video ကို ဖွင့်မည်
+  // Controls တွေကတော့ ဖျောက်ထားမည်
+  tmkPlayerVideo.play().catch(() => {
     tmkUpdatePlayButton();
   });
 
-  if (tmkPlayer.requestFullscreen) {
-    tmkPlayer.requestFullscreen().catch(() => {});
-  }
+  // Fullscreen ကို အလိုအလျောက် မဝင်စေရ
+  // Fullscreen ခလုတ်ကို နှိပ်မှသာ ဝင်မည်
 }
 
-// Video Player ကို တစ်ချက်နှိပ်မှ Controls ပြမည်
+
+/* VIDEO AREA: SHOW / HIDE ONLY */
+
 if (!tmkPlayer.dataset.tmkTapReady) {
   tmkPlayer.dataset.tmkTapReady = "true";
 
   tmkPlayer.addEventListener("click", e => {
     if (!tmkPlayer.classList.contains("open")) return;
 
-    // ခလုတ်နှိပ်ခြင်းကို Video နှိပ်ခြင်းအဖြစ် မယူပါ
-    if (e.target.closest("button, input, .tmk-player-controls")) return;
+    // ခလုတ်၊ Seek Bar၊ Gesture နေရာတွေကို မထိခိုက်စေရ
+    if (e.target.closest(
+      "button, input, .tmk-player-controls, .tmk-player-side"
+    )) {
+      return;
+    }
 
     if (tmkPlayer.classList.contains("controls-hidden")) {
       tmkShowControls();
     } else {
-      clearTimeout(tmkPlayerTimer);
-
-      if (!tmkPlayerVideo.paused) {
-        tmkPlayer.classList.add("controls-hidden");
-      }
+      tmkHideControlsNow();
     }
   });
 }
 
 
+/* CLOSE PLAYER */
+
 function tmkClosePlayer() {
+  clearTimeout(tmkPlayerTimer);
+
   tmkPlayerVideo.pause();
   tmkPlayerVideo.removeAttribute("src");
   tmkPlayerVideo.load();
@@ -2918,7 +2864,8 @@ function tmkClosePlayer() {
     "controls-hidden"
   );
 
-  clearTimeout(tmkPlayerTimer);
+  tmkSeekDragging = false;
+  tmkGesture = null;
 
   if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
@@ -2928,158 +2875,268 @@ function tmkClosePlayer() {
     video.dataset.userPaused = "false";
   });
 
-  tmkUpdatePlayButton();
-
   setupAutoplay();
 }
 
-$("tmkPlayerBack").addEventListener("click",tmkClosePlayer);
-
-$("tmkPlayPause").addEventListener("click",()=>{
- if(tmkPlayerVideo.paused){
-  tmkPlayerVideo.play().catch(()=>{});
- }else{
-  tmkPlayerVideo.pause();
- }
-
- tmkUpdatePlayButton();
- tmkShowControls();
+$("tmkPlayerBack").addEventListener("click", e => {
+  e.stopPropagation();
+  tmkClosePlayer();
 });
 
-$("tmkPlayerVideo").addEventListener("click",()=>{
- if(tmkPlayerVideo.paused){
-  tmkPlayerVideo.play().catch(()=>{});
- }else{
-  tmkPlayerVideo.pause();
- }
 
- tmkUpdatePlayButton();
- tmkShowControls();
-});
+/* PLAY / PAUSE: BUTTON ONLY */
 
-$("tmkBack10").addEventListener("click",()=>{
- tmkPlayerVideo.currentTime =
-  Math.max(0,tmkPlayerVideo.currentTime-10);
+$("tmkPlayPause").addEventListener("click", e => {
+  e.stopPropagation();
 
- tmkShowControls();
-});
-
-$("tmkForward10").addEventListener("click",()=>{
- tmkPlayerVideo.currentTime =
-  Math.min(
-   tmkPlayerVideo.duration || 0,
-   tmkPlayerVideo.currentTime+10
-  );
-
- tmkShowControls();
-});
-
-tmkPlayerVideo.addEventListener("timeupdate",()=>{
- $("tmkCurrentTime").textContent =
-  tmkFormatTime(tmkPlayerVideo.currentTime);
-
- $("tmkSeekBar").value =
-  tmkPlayerVideo.duration
-   ? tmkPlayerVideo.currentTime/tmkPlayerVideo.duration*1000
-   : 0;
-});
-
-tmkPlayerVideo.addEventListener("loadedmetadata",()=>{
- $("tmkDuration").textContent =
-  tmkFormatTime(tmkPlayerVideo.duration);
-});
-
-tmkPlayerVideo.addEventListener("play",tmkUpdatePlayButton);
-tmkPlayerVideo.addEventListener("pause",tmkUpdatePlayButton);
-
-$("tmkSeekBar").addEventListener("input",()=>{
- if(!Number.isFinite(tmkPlayerVideo.duration))return;
-
- tmkPlayerVideo.currentTime =
-  Number($("tmkSeekBar").value)/1000*
-  tmkPlayerVideo.duration;
-
- tmkShowControls();
-});
-
-/* LEFT SIDE: BRIGHTNESS */
-/* RIGHT SIDE: VOLUME */
-
-function tmkSetupGesture(area,type){
- area.addEventListener("pointerdown",e=>{
-  tmkGesture = {
-   type,
-   startY:e.clientY,
-   startValue:type==="brightness"
-    ? tmkBrightness
-    : tmkPlayerVideo.volume
-  };
-
-  area.setPointerCapture(e.pointerId);
- });
-
- area.addEventListener("pointermove",e=>{
-  if(!tmkGesture || tmkGesture.type!==type)return;
-
-  const difference =
-   (tmkGesture.startY-e.clientY)/180;
-
-  const value = Math.max(
-   0,
-   Math.min(1,tmkGesture.startValue+difference)
-  );
-
-  if(type==="brightness"){
-   tmkBrightness = Math.max(.15,value);
-   tmkUpdateBrightness();
-   $("tmkBrightnessValue").classList.add("show");
-  }else{
-   tmkPlayerVideo.volume = value;
-   tmkPlayerVideo.muted = value===0;
-   tmkUpdateVolume();
-   $("tmkVolumeValue").classList.add("show");
+  if (tmkPlayerVideo.paused || tmkPlayerVideo.ended) {
+    tmkPlayerVideo.play().catch(() => {});
+  } else {
+    tmkPlayerVideo.pause();
   }
- });
 
- area.addEventListener("pointerup",()=>{
-  tmkGesture=null;
+  tmkUpdatePlayButton();
+  tmkShowControls();
+});
 
-  setTimeout(()=>{
-   $("tmkBrightnessValue").classList.remove("show");
-   $("tmkVolumeValue").classList.remove("show");
-  },1000);
+
+/* BACK 10 SECONDS */
+
+$("tmkBack10").addEventListener("click", e => {
+  e.stopPropagation();
+
+  if (Number.isFinite(tmkPlayerVideo.duration)) {
+    tmkPlayerVideo.currentTime = Math.max(
+      0,
+      tmkPlayerVideo.currentTime - 10
+    );
+  }
 
   tmkShowControls();
- });
+});
 
- area.addEventListener("pointercancel",()=>{
-  tmkGesture=null;
- });
+
+/* FORWARD 10 SECONDS */
+
+$("tmkForward10").addEventListener("click", e => {
+  e.stopPropagation();
+
+  if (Number.isFinite(tmkPlayerVideo.duration)) {
+    tmkPlayerVideo.currentTime = Math.min(
+      tmkPlayerVideo.duration,
+      tmkPlayerVideo.currentTime + 10
+    );
+  }
+
+  tmkShowControls();
+});
+
+
+/* DISPLAY MODE */
+
+$("tmkPlayerDisplayMode").addEventListener("click", e => {
+  e.stopPropagation();
+
+  const next = {
+    full: "fit",
+    fit: "zoom",
+    zoom: "full"
+  }[tmkDisplayMode];
+
+  tmkSetDisplayMode(next);
+  tmkShowControls();
+});
+
+
+/* FULLSCREEN BUTTON ONLY */
+
+$("tmkPlayerFullscreen").addEventListener("click", async e => {
+  e.stopPropagation();
+
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else if (tmkPlayer.requestFullscreen) {
+      await tmkPlayer.requestFullscreen();
+    } else {
+      alert("ဒီ Browser မှာ Fullscreen မထောက်ပံ့ပါ");
+    }
+  } catch (error) {
+    alert("Fullscreen မရပါ။ Browser ကို စစ်ဆေးပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+/* LANDSCAPE BUTTON ONLY */
+
+$("tmkPlayerLandscape").addEventListener("click", async e => {
+  e.stopPropagation();
+
+  try {
+    if (!document.fullscreenElement && tmkPlayer.requestFullscreen) {
+      await tmkPlayer.requestFullscreen();
+    }
+
+    if (screen.orientation && screen.orientation.lock) {
+      if (tmkLandscapeLocked) {
+        screen.orientation.unlock();
+        tmkLandscapeLocked = false;
+        $("tmkPlayerLandscape").textContent = "↻";
+      } else {
+        await screen.orientation.lock("landscape");
+        tmkLandscapeLocked = true;
+        $("tmkPlayerLandscape").textContent = "↻✓";
+      }
+    } else {
+      alert("Auto-rotate ဖွင့်ပြီး ဖုန်းကို ဘေးတိုက်လှည့်ပါ။");
+    }
+  } catch (error) {
+    alert("Landscape Lock မရပါ။ Auto-rotate ကို စစ်ဆေးပါ။");
+  }
+
+  tmkShowControls();
+});
+
+
+/* FULLSCREEN STATUS */
+
+document.addEventListener("fullscreenchange", () => {
+  const button = $("tmkPlayerFullscreen");
+
+  button.title = document.fullscreenElement
+    ? "Fullscreen ထွက်ရန်"
+    : "Fullscreen ဝင်ရန်";
+
+  if (!document.fullscreenElement && tmkLandscapeLocked) {
+    try {
+      screen.orientation.unlock();
+    } catch (e) {}
+
+    tmkLandscapeLocked = false;
+    $("tmkPlayerLandscape").textContent = "↻";
+  }
+});
+
+
+/* SEEK BAR: DRAG ONLY */
+
+const tmkSeekBar = $("tmkSeekBar");
+
+tmkSeekBar.addEventListener("pointerdown", e => {
+  e.stopPropagation();
+
+  tmkSeekDragging = true;
+  clearTimeout(tmkPlayerTimer);
+  tmkPlayer.classList.remove("controls-hidden");
+});
+
+tmkSeekBar.addEventListener("input", e => {
+  e.stopPropagation();
+
+  if (!tmkSeekDragging) return;
+  if (!Number.isFinite(tmkPlayerVideo.duration)) return;
+
+  tmkPlayerVideo.currentTime =
+    Number(tmkSeekBar.value) / 1000 *
+    tmkPlayerVideo.duration;
+});
+
+function tmkEndSeek() {
+  if (!tmkSeekDragging) return;
+
+  tmkSeekDragging = false;
+  tmkShowControls();
 }
 
-tmkSetupGesture($("tmkBrightnessArea"),"brightness");
-tmkSetupGesture($("tmkVolumeArea"),"volume");
+tmkSeekBar.addEventListener("pointerup", tmkEndSeek);
+tmkSeekBar.addEventListener("pointercancel", tmkEndSeek);
+tmkSeekBar.addEventListener("change", tmkEndSeek);
 
 
-/* CLICK ANYWHERE ON VIDEO TO OPEN FULL SCREEN PLAYER */
+/* VIDEO TIME DISPLAY */
 
-$("feed").addEventListener("click", e => {
-  const card = e.target.closest(".video-card");
+tmkPlayerVideo.addEventListener("timeupdate", () => {
+  $("tmkCurrentTime").textContent =
+    tmkFormatTime(tmkPlayerVideo.currentTime);
 
-  if (!card) return;
-
-  if (e.target.closest("button, a, input, textarea")) return;
-
-  const video = card.querySelector("video[data-feed-video]");
-
-  if (!video) return;
-
-  const title =
-    card.querySelector(".video-info strong")?.textContent ||
-    "TMK VIDEO";
-
-  tmkOpenPlayer(video, title);
+  if (!tmkSeekDragging) {
+    tmkSeekBar.value =
+      tmkPlayerVideo.duration
+        ? tmkPlayerVideo.currentTime /
+          tmkPlayerVideo.duration * 1000
+        : 0;
+  }
 });
+
+tmkPlayerVideo.addEventListener("loadedmetadata", () => {
+  $("tmkDuration").textContent =
+    tmkFormatTime(tmkPlayerVideo.duration);
+});
+
+tmkPlayerVideo.addEventListener("play", tmkUpdatePlayButton);
+tmkPlayerVideo.addEventListener("pause", tmkUpdatePlayButton);
+
+
+/* BRIGHTNESS / VOLUME GESTURES */
+
+function tmkSetupGesture(area, type) {
+  area.addEventListener("pointerdown", e => {
+    e.stopPropagation();
+
+    tmkShowControls();
+
+    tmkGesture = {
+      type,
+      startY: e.clientY,
+      startValue: type === "brightness"
+        ? tmkBrightness
+        : tmkPlayerVideo.volume
+    };
+
+    area.setPointerCapture(e.pointerId);
+  });
+
+  area.addEventListener("pointermove", e => {
+    if (!tmkGesture || tmkGesture.type !== type) return;
+
+    const difference =
+      (tmkGesture.startY - e.clientY) / 180;
+
+    const value = Math.max(
+      0,
+      Math.min(1, tmkGesture.startValue + difference)
+    );
+
+    if (type === "brightness") {
+      tmkBrightness = Math.max(.15, value);
+      tmkUpdateBrightness();
+      $("tmkBrightnessValue").classList.add("show");
+    } else {
+      tmkPlayerVideo.volume = value;
+      tmkPlayerVideo.muted = value === 0;
+      tmkUpdateVolume();
+      $("tmkVolumeValue").classList.add("show");
+    }
+  });
+
+  function endGesture() {
+    tmkGesture = null;
+
+    $("tmkBrightnessValue").classList.remove("show");
+    $("tmkVolumeValue").classList.remove("show");
+
+    tmkShowControls();
+  }
+
+  area.addEventListener("pointerup", endGesture);
+  area.addEventListener("pointercancel", endGesture);
+}
+
+tmkSetupGesture($("tmkBrightnessArea"), "brightness");
+tmkSetupGesture($("tmkVolumeArea"), "volume");
+
 
 console.log("TMK Full Screen Player Ready");
 
