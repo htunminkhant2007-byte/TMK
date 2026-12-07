@@ -2255,6 +2255,7 @@ function uploadB2Part(
 /* LARGE VIDEO UPLOAD */
 
 
+
 async function uploadLargeVideoToB2(file, title, caption) {
   let fileId = null;
   let uploadCompleted = false;
@@ -2262,6 +2263,10 @@ async function uploadLargeVideoToB2(file, title, caption) {
   try {
     if (!file || file.size <= 0) {
       throw Error("Video File မရှိပါ။");
+    }
+
+    if (file.size > 5 * 1024 * 1024 * 1024) {
+      throw Error("အများဆုံး 5GB သာတင်နိုင်ပါတယ်။");
     }
 
     setUploadStatus("Cloudflare Upload စတင်နေပါတယ်...");
@@ -2293,7 +2298,6 @@ async function uploadLargeVideoToB2(file, title, caption) {
       throw Error("Video Part အရေအတွက် မကိုက်ညီပါ။");
     }
 
-    // Part တစ်ခုချင်းစီ၏ Upload Progress
     const hashes = new Array(partCount);
     const progress = new Array(partCount).fill(0);
 
@@ -2314,15 +2318,20 @@ async function uploadLargeVideoToB2(file, title, caption) {
 
       $("fileProgressBar").style.width = percent + "%";
 
-      setUploadStatus(
+      const message =
         "Cloudflare Upload " +
         percent + "% (" +
         completedParts + "/" + partCount +
-        " Parts)"
-      );
+        " Parts)";
+
+      setUploadStatus(message);
+
+      // Queue ထဲက လက်ရှိ Video ရာခိုင်နှုန်းကိုပါ ပြမည်
+      if (typeof reportQueueProgress === "function") {
+        reportQueueProgress(percent, message);
+      }
     }
 
-    // Worker တစ်ခုစီက Part တစ်ခုစီ Upload လုပ်မည်
     async function uploadWorker() {
       while (!uploadError) {
         const index = nextIndex++;
@@ -2335,13 +2344,7 @@ async function uploadLargeVideoToB2(file, title, caption) {
         const chunk = file.slice(start, end);
 
         try {
-          setUploadStatus(
-            "Part " + partNumber + "/" + partCount +
-            " ပြင်ဆင်နေပါတယ်..."
-          );
-
           const sha1 = await sha1Hex(chunk);
-
           hashes[index] = sha1;
 
           await uploadB2Part(
@@ -2371,7 +2374,6 @@ async function uploadLargeVideoToB2(file, title, caption) {
       }
     }
 
-    // အများဆုံး Part 3 ခု တစ်ပြိုင်နက် Upload လုပ်မည်
     const workerCount = Math.min(3, partCount);
 
     setUploadStatus(
@@ -2419,6 +2421,11 @@ async function uploadLargeVideoToB2(file, title, caption) {
     });
 
     $("fileProgressBar").style.width = "100%";
+
+    if (typeof reportQueueProgress === "function") {
+      reportQueueProgress(100, "Upload အောင်မြင်ပါပြီ");
+    }
+
     setUploadStatus("✅ Upload Complete!");
 
     return finished;
