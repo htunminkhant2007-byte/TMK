@@ -806,7 +806,35 @@ overflow-y:auto;
 </button>
   <div class="progress"><div id="fileProgressBar"></div></div>
   <p id="fileStatus" class="status">Ready</p>
+<div id="uploadQueuePanel" class="card">
+  <h3>📋 Upload Queue</h3>
 
+  <p id="queueSummary">0 ခု စုစုပေါင်း</p>
+
+  <p id="queueCounts">
+    စောင့်ဆိုင်း: 0 · တင်နေ: 0 · အောင်မြင်: 0 · Error: 0
+  </p>
+
+  <div id="uploadQueueList"></div>
+
+  <button
+    class="btn"
+    id="retryFailedQueueBtn"
+    type="button"
+    disabled
+  >
+    ↻ Error ဖြစ်သော Video များ ပြန်တင်မယ်
+  </button>
+
+  <button
+    class="btn"
+    id="clearUploadQueueBtn"
+    type="button"
+    disabled
+  >
+    Queue ရှင်းမယ်
+  </button>
+</div>
 <div id="uploadQueuePanel" class="card">
  <h3>📋 Upload Queue</h3>
 
